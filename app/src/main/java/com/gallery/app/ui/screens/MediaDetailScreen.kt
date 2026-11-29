@@ -9,6 +9,7 @@ import com.gallery.app.ui.i18n.strings
 import androidx.compose.material.icons.rounded.MoreVert
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -67,7 +68,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -116,7 +119,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 import com.gallery.app.ui.design.HazeSource
-import com.gallery.app.ui.design.OverlayWindow
+import com.gallery.app.ui.design.FullscreenOverlayWindow
 import com.gallery.app.ui.editor.MediaEditorScreen
 import androidx.compose.animation.core.animateFloat
 import kotlin.math.abs
@@ -155,6 +158,8 @@ fun MediaDetailScreen(
     pickMode: Boolean = false,
     /** Another app asked to edit this file: the editor opens over the viewer on the first frame. */
     startInEditor: Boolean = false,
+    /** For an external edit: receives the saved file so the caller can be given a result. */
+    onEditResult: ((Uri) -> Unit)? = null,
     onPickConfirm: (MediaItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -219,11 +224,13 @@ fun MediaDetailScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var moreMenuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var editingItem by remember {
-        // An edit request from another app opens the editor over the viewer straight away.
-        mutableStateOf(
-            if (startInEditor) mediaList.getOrNull(initialIndex.coerceIn(0, mediaList.lastIndex)) else null
-        )
+        // An edit request from another app opens the editor over the viewer straight away. GIFs are
+        // never editable here, even if a caller sent ACTION_EDIT for one.
+        val initial = mediaList.getOrNull(initialIndex.coerceIn(0, mediaList.lastIndex))
+        mutableStateOf(if (startInEditor && initial?.isImage == true) initial else null)
     }
+    // Bumped after a save so the viewer drops the bitmap Coil had cached for the old file.
+    var editVersion by remember { mutableIntStateOf(0) }
     var viewerSize by remember { mutableStateOf(IntSize.Zero) }
 
     val currentItem = mediaList.getOrNull(pagerState.currentPage) ?: mediaList[0]
@@ -499,21 +506,27 @@ fun MediaDetailScreen(
                             }
                         }
                     ) {
-                        AsyncImage(
-                            model = currentMedia.uri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (showFull) {
-                            val pageContext = LocalContext.current
-                            // Drawn over the screen-sized image; it stays transparent until it has loaded.
+                        // Re-keyed after an overwrite: the same Uri would otherwise be served from the
+                        // memory cache and the viewer would keep showing the pre-edit picture.
+                        key(editVersion) {
                             AsyncImage(
-                                model = remember(currentMedia.id, currentMedia.dateModified) { fullImageRequest(pageContext, currentMedia) },
+                                model = currentMedia.uri,
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
+                        }
+                        if (showFull) {
+                            val pageContext = LocalContext.current
+                            // Drawn over the screen-sized image; it stays transparent until it has loaded.
+                            key(editVersion) {
+                                AsyncImage(
+                                    model = remember(currentMedia.id, currentMedia.dateModified) { fullImageRequest(pageContext, currentMedia) },
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                 }
@@ -590,7 +603,7 @@ fun MediaDetailScreen(
         // The video page opened by the Play button. It slides in from the right edge (the page moves
         // left into place) and slides back out to the right when it closes, like a pushed page.
         playingVideo?.let { video ->
-            OverlayWindow { transition ->
+            FullscreenOverlayWindow { transition ->
                 val slide by transition.animateFloat(
                     transitionSpec = {
                         if (targetState) tween(300, easing = FastOutSlowInEasing)
@@ -680,7 +693,7 @@ fun MediaDetailScreen(
     // Crop / rotate / mirror editor, shown above everything (bars included) in the overlay host. It settles
     // in from a slight zoom while fading in, as if the photo shrinks into the editor's frame.
     editingItem?.let { item ->
-        OverlayWindow { transition ->
+        FullscreenOverlayWindow { transition ->
             val progress by transition.animateFloat(
                 transitionSpec = {
                     if (targetState) spring(dampingRatio = 0.9f, stiffness = 420f) else tween(180)
@@ -697,7 +710,14 @@ fun MediaDetailScreen(
                         scaleY = s
                     }
             ) {
-                MediaEditorScreen(item = item, onClose = { editingItem = null })
+                MediaEditorScreen(
+                    item = item,
+                    onClose = { editingItem = null },
+                    onEditSaved = { savedUri ->
+                        editVersion++
+                        onEditResult?.invoke(savedUri)
+                    }
+                )
             }
         }
     }

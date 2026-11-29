@@ -10,6 +10,9 @@ import kotlin.math.roundToInt
 /** Which tool the Draw tab paints with. */
 enum class DrawMode { Brush, Eraser, Blur, Mosaic }
 
+/** The two blur tools: a sharp focus circle over a softened frame, or a brush that blurs by hand. */
+enum class BlurTool { Focus, Manual }
+
 /** How a blur or mosaic patch is applied: a dragged band or one round patch at the finger. */
 enum class BlurShape { Stroke, Circle }
 

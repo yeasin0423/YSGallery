@@ -99,6 +99,8 @@ interface AppStrings {
     val draw: String
     val eraser: String
     val blur: String
+    val focusArea: String
+    val manualBlur: String
     val focusRadius: String
     val blurRadius: String
     val mosaic: String
@@ -493,6 +495,8 @@ object EnglishStrings : AppStrings {
     override val draw = "Draw"
     override val eraser = "Eraser"
     override val blur = "Blur"
+    override val focusArea = "Focus area"
+    override val manualBlur = "Manual blur"
     override val focusRadius = "Focus radius"
     override val blurRadius = "Blur intensity"
     override val mosaic = "Mosaic"

@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -63,6 +64,8 @@ import com.gallery.app.ui.design.LocalOverlayHost
 import com.gallery.app.ui.design.LocalRootHaze
 import com.gallery.app.ui.design.OverlayHost
 import com.gallery.app.ui.design.OverlayHostState
+import com.gallery.app.ui.design.FullscreenOverlayWindow
+import com.gallery.app.ui.design.LocalFullscreenOverlayHost
 import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.DialogButton
 import com.gallery.app.ui.design.DialogButtonStyle
@@ -108,7 +111,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.gallery.app.model.MediaItem
 import com.gallery.app.ui.collage.CollageEditorScreen
-import com.gallery.app.ui.design.OverlayWindow
 import com.gallery.app.ui.editor.LocalOnMediaEdited
 import com.gallery.app.ui.screens.ExternalMediaViewer
 import com.gallery.app.ui.screens.ExternalViewRequest
@@ -157,6 +159,17 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     viewRequest = viewRequest.value,
                     onCloseViewRequest = { finish() },
+                    onExternalEditResult = { uri ->
+                        // The caller asked to edit this file: hand the saved result back and leave.
+                        setResult(
+                            RESULT_OK,
+                            Intent()
+                                .setData(uri)
+                                .setClipData(ClipData.newRawUri(null, uri))
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        )
+                        finish()
+                    },
                     pickRequest = pickRequest.value,
                     onPick = { returnPicked(listOf(it)) },
                     onCancelPick = { cancelPick() },
@@ -195,6 +208,12 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_EDIT -> {
                 pickRequest.value = null
                 handleViewIntent(intent, edit = true)
+            }
+            // The OEM camera's post-shot review screen and "Attach to" both behave like "Open with".
+            Intent.ACTION_ATTACH_DATA,
+            "com.android.camera.action.REVIEW", "android.provider.action.REVIEW" -> {
+                pickRequest.value = null
+                handleViewIntent(intent)
             }
             Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> handlePickIntent(intent)
         }
@@ -277,7 +296,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleViewIntent(intent: Intent?, edit: Boolean = false) {
         val action = intent?.action
-        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_EDIT) return
+        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_EDIT &&
+            action != Intent.ACTION_ATTACH_DATA &&
+            action != "com.android.camera.action.REVIEW" &&
+            action != "android.provider.action.REVIEW"
+        ) {
+            return
+        }
         val uri = intent.data ?: return
         // A camera may attach every shot of its session as ClipData, so they can be swiped through. The
         // opened file is always part of the list, even if the sender left it out.
@@ -298,6 +323,7 @@ fun GalleryApp(
     viewModel: GalleryViewModel,
     viewRequest: ExternalViewRequest? = null,
     onCloseViewRequest: () -> Unit = {},
+    onExternalEditResult: (Uri) -> Unit = {},
     pickRequest: PickRequest? = null,
     onPick: (MediaItem) -> Unit = {},
     onCancelPick: () -> Unit = {},
@@ -312,6 +338,8 @@ fun GalleryApp(
     val rootHaze = remember { HazeState() }
     val contentHaze = remember { HazeState() }
     val overlayHost = remember { OverlayHostState() }
+    // Full-display pages (video player, editors) live in their own un-inset host.
+    val fullscreenOverlayHost = remember { OverlayHostState() }
     val mediaOpenOrigin = remember { MediaOpenOrigin() }
     // An edited copy was saved: reload so it shows up in the grid and its album.
     val onMediaEdited: () -> Unit = remember(viewModel) { { viewModel.refreshAfterEdit() } }
@@ -322,6 +350,7 @@ fun GalleryApp(
         LocalRootHaze provides rootHaze,
         LocalContentHaze provides contentHaze,
         LocalOverlayHost provides overlayHost,
+        LocalFullscreenOverlayHost provides fullscreenOverlayHost,
         LocalOnMediaEdited provides onMediaEdited
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -331,14 +360,14 @@ fun GalleryApp(
                 .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)
             HazeSource(rootHaze, Modifier.fillMaxSize().screenBackground()) {
                 Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(sideInsets)) {
-                    // Opened with "Open with": only that file, and no gallery (or permission request) behind it.
                     if (viewRequest != null) {
                         val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
                         ExternalMediaViewer(
                             viewRequest,
                             onClose = onCloseViewRequest,
                             favoriteIds = favoriteIds,
-                            onToggleFavorite = { viewModel.toggleFavorite(it) }
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onEditResult = onExternalEditResult
                         )
                     } else {
                         GalleryAppContent(viewModel, contentHaze, pickRequest, onPick, onCancelPick, onConfirmPick)
@@ -348,6 +377,8 @@ fun GalleryApp(
             Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(sideInsets)) {
                 OverlayHost(overlayHost)
             }
+            // The player and the editors cover the whole display, cutout and system bars included.
+            OverlayHost(fullscreenOverlayHost)
         }
     }
 }
@@ -849,7 +880,7 @@ private fun GalleryAppContent(
 
             // Collage takes over the window, like the photo editor does from the detail page.
             collageItems?.let { items ->
-                OverlayWindow {
+                FullscreenOverlayWindow {
                     CollageEditorScreen(
                         items = items,
                         onSaved = onMediaEdited,

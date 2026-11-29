@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
@@ -46,8 +47,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -228,7 +232,11 @@ private sealed interface CropRatio {
  * and, for photos owned by other apps, Android's write-access request.
  */
 @Composable
-fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
+fun MediaEditorScreen(
+    item: MediaItem,
+    onClose: () -> Unit,
+    onEditSaved: (Uri) -> Unit = {}
+) {
     val context = LocalContext.current
     val palette = LocalAppTheme.current.palette
     val density = LocalDensity.current
@@ -267,6 +275,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     // Live points of the stroke under the finger; a snapshot list keeps long strokes cheap to extend.
     val activePoints = remember { mutableStateListOf<Offset>() }
     var drawMode by remember { mutableStateOf(DrawMode.Brush) }
+    // Focus area (portrait blur) or the manual blur brush.
+    var blurTool by remember { mutableStateOf(BlurTool.Focus) }
     var blurShape by remember { mutableStateOf(BlurShape.Stroke) }
     var blurStrokes by remember { mutableStateOf<List<BlurStroke>>(emptyList()) }
     var activeBlur by remember { mutableStateOf<BlurStroke?>(null) }
@@ -366,7 +376,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
     // copies are rebuilt only when the frame changes or the tool becomes active, never on every stroke;
     // they stay tiny, so letting the collector reclaim an old copy is safer than recycling one a draw
     // pass may still hold.
-    val blurActive = blurStrokes.any { !it.pixelate } || (tab == EditorTab.Draw && drawMode == DrawMode.Blur)
+    val blurActive = blurStrokes.any { !it.pixelate } ||
+        (tab == EditorTab.Blur && blurTool == BlurTool.Manual)
     val mosaicActive =
         blurStrokes.any { it.pixelate } || (tab == EditorTab.Draw && drawMode == DrawMode.Mosaic)
     val blurredPreview = remember(preview, blurActive) {
@@ -510,6 +521,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
             Toast.LENGTH_SHORT
         ).show()
         onEdited()
+        // The viewer underneath still holds the old bitmap; let it reload the file.
+        onEditSaved(saved.uri)
         onClose()
     }
 
@@ -530,6 +543,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                             Toast.makeText(context, strings.overwritten, Toast.LENGTH_SHORT).show()
                             saving = false
                             onEdited()
+                            onEditSaved(item.uri)
                             onClose()
                         }
                         .onFailure {
@@ -625,6 +639,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         textBarOpen = false
         pendingTextCreate = null
         drawMode = DrawMode.Brush
+        blurTool = BlurTool.Focus
         blurShape = BlurShape.Stroke
         showSizePreview = false
         previewScale = 1f
@@ -738,7 +753,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         eraseGestureStart = null
     }
 
-    fun beginBlur(position: Offset, rect: Rect) {
+    fun beginBlur(position: Offset, rect: Rect, pixelate: Boolean) {
         if (!rect.contains(position)) return
         blurGestureStart = snapshot()
         activeBlurPoints.clear()
@@ -746,7 +761,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
         activeBlur = BlurStroke(
             points = activeBlurPoints,
             width = drawWidth,
-            pixelate = drawMode == DrawMode.Mosaic
+            pixelate = pixelate
         )
     }
 
@@ -1081,6 +1096,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         saving = false
                         Toast.makeText(context, strings.editSaved, Toast.LENGTH_SHORT).show()
                         onEdited()
+                        onEditSaved(item.uri)
                         onClose()
                     }
                     .onFailure { onSaveFailed(it) }
@@ -1324,6 +1340,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         .pointerInput(
                             tab,
                             drawMode,
+                            blurTool,
                             cropAspect,
                             areaWidth,
                             areaHeight,
@@ -1342,7 +1359,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                 }
                                 return@pointerInput
                             }
-                            if (tab == EditorTab.Blur) {
+                            if (tab == EditorTab.Blur && blurTool == BlurTool.Focus) {
                                 // A touch places the focus circle; dragging moves it. Two fingers
                                 // still zoom and pan, so a large photo can be inspected closely.
                                 awaitEachGesture {
@@ -1383,7 +1400,12 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                 }
                                 return@pointerInput
                             }
-                            if (tab == EditorTab.Draw) {
+                            if (tab == EditorTab.Draw ||
+                                (tab == EditorTab.Blur && blurTool == BlurTool.Manual)
+                            ) {
+                                // The Blur tab's manual brush always softens; only the Draw tab's
+                                // mosaic mode pixelates.
+                                val paintMode = if (tab == EditorTab.Blur) DrawMode.Blur else drawMode
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val rect = liveImageRect.value
@@ -1393,7 +1415,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                     // A touch in the letterbox around the photo does nothing.
                                     var drawing = rect.contains(down.position)
                                     if (drawing) {
-                                        when (drawMode) {
+                                        when (paintMode) {
                                             DrawMode.Eraser -> {
                                                 toolCursor = down.position
                                                 beginErase()
@@ -1402,7 +1424,11 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
 
                                             DrawMode.Blur, DrawMode.Mosaic -> {
                                                 toolCursor = down.position
-                                                beginBlur(down.position, rect)
+                                                beginBlur(
+                                                    down.position,
+                                                    rect,
+                                                    pixelate = paintMode == DrawMode.Mosaic
+                                                )
                                             }
 
                                             DrawMode.Brush -> beginStroke(down.position, rect)
@@ -1415,7 +1441,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                             // A second finger turns this into zoom/pan: drop the tool
                                             // action without leaving a dot or an undo step behind.
                                             if (drawing) {
-                                                when (drawMode) {
+                                                when (paintMode) {
                                                     DrawMode.Eraser -> cancelErase()
                                                     DrawMode.Blur, DrawMode.Mosaic -> cancelBlur()
                                                     DrawMode.Brush -> cancelStroke()
@@ -1434,7 +1460,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                             val change = event.changes.firstOrNull { it.id == down.id }
                                             if (change != null && change.pressed) {
                                                 change.consume()
-                                                when (drawMode) {
+                                                when (paintMode) {
                                                     DrawMode.Eraser -> {
                                                         toolCursor = change.position
                                                         eraseAt(change.position, rect, eraseRadius)
@@ -1454,7 +1480,7 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                                     }
                                     if (drawing) {
                                         toolCursor = null
-                                        when (drawMode) {
+                                        when (paintMode) {
                                             DrawMode.Eraser -> finishErase()
                                             DrawMode.Blur, DrawMode.Mosaic -> finishBlur()
                                             DrawMode.Brush -> finishStroke()
@@ -1920,7 +1946,9 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         }
                     }
                     // The portrait focus circle: drag it to move the sharp area.
-                    if (tab == EditorTab.Blur && !compareOpen && !peekOriginal) {
+                    if (tab == EditorTab.Blur && blurTool == BlurTool.Focus &&
+                        !compareOpen && !peekOriginal
+                    ) {
                         val focusRect = cropRectIn(imageRect, crop)
                         if (focusRect.width > 0f && focusRect.height > 0f) {
                             val center = Offset(
@@ -1948,7 +1976,8 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                     }
                     // The eraser and blur brush cursor: a white ring around the area a drag touches,
                     // with a faint shadow ring so it stays visible on white photos.
-                    if (tab == EditorTab.Draw && drawMode != DrawMode.Brush &&
+                    if (((tab == EditorTab.Draw && drawMode != DrawMode.Brush) ||
+                            (tab == EditorTab.Blur && blurTool == BlurTool.Manual)) &&
                         !compareOpen && !peekOriginal
                     ) {
                         toolCursor?.let { point ->
@@ -1975,10 +2004,9 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                     }
                     // While the width slider moves, show the exact brush, eraser or blur footprint
                     // in the middle of the visible photo; it lingers a moment after release.
-                    if (tab == EditorTab.Draw && showSizePreview &&
-                        (drawMode == DrawMode.Brush || drawMode == DrawMode.Eraser ||
-                            drawMode == DrawMode.Blur || drawMode == DrawMode.Mosaic) &&
-                        !compareOpen && !peekOriginal
+                    if ((tab == EditorTab.Draw ||
+                            (tab == EditorTab.Blur && blurTool == BlurTool.Manual)) &&
+                        showSizePreview && !compareOpen && !peekOriginal
                     ) {
                         val radius = (drawWidth * frameMin / 2f).coerceAtLeast(4.dp.toPx())
                         val visible = imageRect.intersect(Rect(Offset.Zero, size))
@@ -2217,9 +2245,16 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                 }
 
                 EditorTab.Blur -> BlurPanel(
+                    tool = blurTool,
                     focusRadius = focusBlur.focusRadius,
                     blurStrength = focusBlur.strength,
+                    blurShape = blurShape,
+                    brushWidth = drawWidth,
                     enabled = !saving && preview != null,
+                    onToolChange = { selected ->
+                        blurTool = selected
+                        toolCursor = null
+                    },
                     onFocusRadiusChange = { value ->
                         if (focusGestureStart == null) focusGestureStart = snapshot()
                         // Resizing the circle must not switch the blur on; the intensity slider is
@@ -2237,6 +2272,11 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                     onBlurStrengthFinished = {
                         focusGestureStart?.takeIf { it != snapshot() }?.let { pushHistory(it) }
                         focusGestureStart = null
+                    },
+                    onBlurShapeChange = { blurShape = it },
+                    onBrushWidthChange = {
+                        drawWidth = it
+                        sizePreviewToken += 1
                     }
                 )
 
@@ -2284,6 +2324,10 @@ fun MediaEditorScreen(item: MediaItem, onClose: () -> Unit) {
                         textBarOpen = false
                     }
                     tab = selected
+                    // The Draw tab no longer offers the blur brush; it lives in the Blur tab.
+                    if (selected == EditorTab.Draw && drawMode == DrawMode.Blur) {
+                        drawMode = DrawMode.Brush
+                    }
                     openPanel = EditorPanel.None
                     adjustGestureStart = null
                     cropGestureStart = null
@@ -2430,6 +2474,10 @@ private fun EditorTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
+            // The editor is a full-display page now, so its bar avoids a side punch-hole itself.
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+            )
             .height(68.dp)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2536,7 +2584,7 @@ private fun TopBarIconButton(
 
 /**
  * The save button. With an overwritable original it is split: the main half saves a copy, the chevron
- * opens the destructive "Overwrite original" option. Other formats show a single-pill save-copy button.
+ * opens the destructive "Overwrite original" option. Other formats show a single-pill save button.
  */
 @Composable
 private fun SavePill(

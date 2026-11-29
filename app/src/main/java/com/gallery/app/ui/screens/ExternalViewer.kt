@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.exifinterface.media.ExifInterface
 import com.gallery.app.model.MediaItem
 import com.gallery.app.ui.components.VideoPlayerScreen
+import com.gallery.app.ui.design.FullscreenOverlayWindow
 
 /**
  * Photos or videos another app asked to show ("Open with"). Usually one file; a camera app can hand
@@ -61,7 +62,9 @@ fun ExternalMediaViewer(
     request: ExternalViewRequest,
     onClose: () -> Unit,
     favoriteIds: Set<Long> = emptySet(),
-    onToggleFavorite: (Long) -> Unit = {}
+    onToggleFavorite: (Long) -> Unit = {},
+    /** Receives the saved file after an ACTION_EDIT request, so the caller gets a result. */
+    onEditResult: ((Uri) -> Unit)? = null
 ) {
     val items = request.items.value
     val context = LocalContext.current
@@ -93,11 +96,15 @@ fun ExternalMediaViewer(
         )
         val openedVideo = openedItem?.takeIf { it.isVideo }
         if (openedVideo != null) {
-            VideoPlayerScreen(
-                item = openedVideo,
-                onClose = onClose,
-                modifier = Modifier.fillMaxSize()
-            )
+            // The player lives in the full-display host so it reaches the camera cutout in landscape
+            // instead of leaving a strip at the side of the window.
+            FullscreenOverlayWindow {
+                VideoPlayerScreen(
+                    item = openedVideo,
+                    onClose = onClose,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         } else if (items.isNotEmpty()) {
             MediaDetailScreen(
                 mediaList = items,
@@ -121,7 +128,10 @@ fun ExternalMediaViewer(
                 onToggleFavorite = onToggleFavorite,
                 viewOnly = !inLibrary,
                 allowRename = false,
-                startInEditor = request.edit
+                startInEditor = request.edit,
+                // Only an ACTION_EDIT caller waits for a result; a plain "Open with" must not be
+                // closed just because the user edited the file from the gallery.
+                onEditResult = if (request.edit) onEditResult else null
             )
         }
     }

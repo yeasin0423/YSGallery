@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -23,16 +24,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -196,18 +202,29 @@ fun VideoPlayerScreen(
             val previousStatus = controller.isAppearanceLightStatusBars
             val previousNavigation = controller.isAppearanceLightNavigationBars
             val previousCutout = window.attributes.layoutInDisplayCutoutMode
+            val previousBackground = window.decorView.background
             controller.isAppearanceLightStatusBars = false
             controller.isAppearanceLightNavigationBars = false
             window.attributes = window.attributes.apply {
+                // ALWAYS on Android 11+ so the black player reaches into a side punch-hole in
+                // landscape; SHORT_EDGES is the closest older equivalent.
                 layoutInDisplayCutoutMode =
-                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
             }
+            // Anything the page does not cover (the cutout itself, a sliver beside it) must be black,
+            // not the light theme's window background.
+            window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
             onDispose {
                 controller.isAppearanceLightStatusBars = previousStatus
                 controller.isAppearanceLightNavigationBars = previousNavigation
                 window.attributes = window.attributes.apply {
                     layoutInDisplayCutoutMode = previousCutout
                 }
+                window.decorView.background = previousBackground
             }
         }
     }
@@ -333,11 +350,17 @@ fun VideoPlayerScreen(
     fun applyOrientation(next: PlayerOrientation) {
         orientation = next
         activity?.requestedOrientation = when (next) {
-            PlayerOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // Auto follows the phone's sensor even when the system's rotation lock is on, the way a
+            // video player should; UNSPECIFIED stayed portrait with the lock enabled.
+            PlayerOrientation.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
             PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             PlayerOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
     }
+
+    // Start in AUTO even when the user has not touched the orientation menu. Previously the activity
+    // kept its unspecified orientation, so a phone with the system rotation lock on stayed portrait.
+    LaunchedEffect(activity) { applyOrientation(orientation) }
 
     fun seekBy(forward: Boolean) {
         val delta = seekSeconds * 1000L * if (forward) 1 else -1
@@ -408,6 +431,11 @@ fun VideoPlayerScreen(
                         )
                     )
                     .statusBarsPadding()
+                    // The player window now reaches into a side punch-hole in landscape, so the
+                    // chrome keeps clear of the cutout on its own.
+                    .windowInsetsPadding(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                    )
                     .padding(bottom = 12.dp)
             ) {
                 Row(
@@ -530,6 +558,9 @@ fun VideoPlayerScreen(
                             )
                         )
                         .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                        )
                         .padding(top = 18.dp, bottom = 18.dp)
                         .padding(horizontal = 20.dp)
                 ) {

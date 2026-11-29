@@ -11,12 +11,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +71,10 @@ internal fun EditorTabs(selected: EditorTab, enabled: Boolean, onSelect: (Editor
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            // The pills follow the editor into the full-display host, so keep them off a side cutout.
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+            )
             // A little breathing room under the pills so they don't hug the gesture bar.
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp)
             .clip(CircleShape)
@@ -543,7 +552,7 @@ private fun <T> SegmentedToggle(
     }
 }
 
-/** Brush / eraser / blur / mosaic switch for the drawing tab. */
+/** Brush / eraser / mosaic switch for the drawing tab. Blur lives in its own tab. */
 @Composable
 private fun DrawModeToggle(
     mode: DrawMode,
@@ -554,7 +563,6 @@ private fun DrawModeToggle(
         options = listOf(
             DrawMode.Brush to strings.brush,
             DrawMode.Eraser to strings.eraser,
-            DrawMode.Blur to strings.blur,
             DrawMode.Mosaic to strings.mosaic
         ),
         selected = mode,
@@ -617,40 +625,70 @@ private fun DrawColorRow(color: Color, enabled: Boolean, onSelectColor: (Color) 
 }
 
 /**
- * Portrait background blur: the sharp focus circle's size and the blur intensity. The circle itself
- * is dragged directly on the photo. Bokeh lights live in the Filters tab.
+ * Blur tools: a sharp focus circle over a softened frame ("Focus area") or a brush that blurs a band
+ * by hand ("Manual blur"). Bokeh lights live in the Filters tab.
  */
 @Composable
 internal fun BlurPanel(
+    tool: BlurTool,
     focusRadius: Float,
     blurStrength: Float,
+    blurShape: BlurShape,
+    brushWidth: Float,
     enabled: Boolean,
+    onToolChange: (BlurTool) -> Unit,
     onFocusRadiusChange: (Float) -> Unit,
     onFocusRadiusFinished: () -> Unit,
     onBlurStrengthChange: (Float) -> Unit,
-    onBlurStrengthFinished: () -> Unit
+    onBlurStrengthFinished: () -> Unit,
+    onBlurShapeChange: (BlurShape) -> Unit,
+    onBrushWidthChange: (Float) -> Unit
 ) {
+    val palette = LocalAppTheme.current.palette
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 12.dp)
     ) {
-        FocusSlider(
-            label = strings.focusRadius,
-            value = focusRadius,
-            valueRange = MinFocusRadius..MaxFocusRadius,
+        SegmentedToggle(
+            options = listOf(
+                BlurTool.Focus to strings.focusArea,
+                BlurTool.Manual to strings.manualBlur
+            ),
+            selected = tool,
             enabled = enabled,
-            onChange = onFocusRadiusChange,
-            onFinished = onFocusRadiusFinished
+            onSelect = onToolChange
         )
-        FocusSlider(
-            label = strings.blurRadius,
-            value = blurStrength,
-            valueRange = 0f..1f,
-            enabled = enabled,
-            onChange = onBlurStrengthChange,
-            onFinished = onBlurStrengthFinished
-        )
+        if (tool == BlurTool.Focus) {
+            FocusSlider(
+                label = strings.focusRadius,
+                value = focusRadius,
+                valueRange = MinFocusRadius..MaxFocusRadius,
+                enabled = enabled,
+                onChange = onFocusRadiusChange,
+                onFinished = onFocusRadiusFinished
+            )
+            FocusSlider(
+                label = strings.blurRadius,
+                value = blurStrength,
+                valueRange = 0f..1f,
+                enabled = enabled,
+                onChange = onBlurStrengthChange,
+                onFinished = onBlurStrengthFinished
+            )
+        } else {
+            BlurShapeToggle(
+                shape = blurShape,
+                enabled = enabled,
+                onShapeChange = onBlurShapeChange
+            )
+            BrushSizeSlider(
+                brushWidth = brushWidth,
+                dotColor = palette.accent,
+                enabled = enabled,
+                onBrushWidthChange = onBrushWidthChange
+            )
+        }
     }
 }
 
@@ -703,7 +741,7 @@ private fun FocusSlider(
     }
 }
 
-/** Freehand drawing: brush, eraser, blur or mosaic, plus colours and a brush-size slider. */
+/** Freehand drawing: brush, eraser or mosaic, plus colours and a brush-size slider. */
 @Composable
 internal fun DrawPanel(
     color: Color,
@@ -716,14 +754,13 @@ internal fun DrawPanel(
     onModeChange: (DrawMode) -> Unit,
     onBlurShapeChange: (BlurShape) -> Unit
 ) {
-    val palette = LocalAppTheme.current.palette
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 12.dp)
     ) {
         DrawModeToggle(mode = mode, enabled = enabled, onModeChange = onModeChange)
-        if (mode == DrawMode.Blur || mode == DrawMode.Mosaic) {
+        if (mode == DrawMode.Mosaic) {
             BlurShapeToggle(
                 shape = blurShape,
                 enabled = enabled,
@@ -734,46 +771,62 @@ internal fun DrawPanel(
             Spacer(modifier = Modifier.height(8.dp))
             DrawColorRow(color = color, enabled = enabled, onSelectColor = onSelectColor)
         }
-        // Every tool shares the width slider now, so the eraser can be as wide as the brush.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 22.dp, end = 22.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = strings.brushSize,
-                color = palette.onBackground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            // A dot that shows the current brush thickness.
-            Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size((brushWidth / MaxDrawWidth * 18f).coerceIn(4f, 18f).dp)
-                        .clip(CircleShape)
-                        .background(color)
-                        .border(1.dp, palette.onBackground.copy(alpha = 0.2f), CircleShape)
-                )
-            }
-        }
-        Slider(
-            value = brushWidth,
-            onValueChange = onBrushWidthChange,
-            valueRange = MinDrawWidth..MaxDrawWidth,
+        BrushSizeSlider(
+            brushWidth = brushWidth,
+            dotColor = color,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = palette.accent,
-                activeTrackColor = palette.accent,
-                inactiveTrackColor = palette.surfaceVariant,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent
-            ),
-            modifier = Modifier.padding(horizontal = 14.dp)
+            onBrushWidthChange = onBrushWidthChange
         )
     }
+}
+
+/** One shared width slider: every brush, eraser, mosaic and manual-blur tool uses it. */
+@Composable
+private fun BrushSizeSlider(
+    brushWidth: Float,
+    dotColor: Color,
+    enabled: Boolean,
+    onBrushWidthChange: (Float) -> Unit
+) {
+    val palette = LocalAppTheme.current.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 22.dp, end = 22.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = strings.brushSize,
+            color = palette.onBackground,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        // A dot that shows the current brush thickness.
+        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size((brushWidth / MaxDrawWidth * 18f).coerceIn(4f, 18f).dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .border(1.dp, palette.onBackground.copy(alpha = 0.2f), CircleShape)
+            )
+        }
+    }
+    Slider(
+        value = brushWidth,
+        onValueChange = onBrushWidthChange,
+        valueRange = MinDrawWidth..MaxDrawWidth,
+        enabled = enabled,
+        colors = SliderDefaults.colors(
+            thumbColor = palette.accent,
+            activeTrackColor = palette.accent,
+            inactiveTrackColor = palette.surfaceVariant,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent
+        ),
+        modifier = Modifier.padding(horizontal = 14.dp)
+    )
 }
 
 /**

@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -109,6 +110,13 @@ private var nextOverlayId = 0L
 
 val LocalOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
 
+/**
+ * Host for overlays that must use the whole display - the video player and the editors. Unlike
+ * [LocalOverlayHost] it is not inset by the system bars or the camera cutout, so a black player
+ * really reaches every edge in landscape instead of leaving a strip beside a punch-hole camera.
+ */
+val LocalFullscreenOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
+
 /** Renders every open overlay. Place it last inside a full-screen Box so it draws above the app. */
 @Composable
 fun OverlayHost(state: OverlayHostState) {
@@ -133,11 +141,40 @@ fun OverlayHost(state: OverlayHostState) {
  */
 @Composable
 fun OverlayWindow(content: @Composable (Transition<Boolean>) -> Unit) {
-    val host = LocalOverlayHost.current ?: error("OverlayWindow needs an OverlayHost higher up")
+    HostedOverlay(LocalOverlayHost.current, content)
+}
+
+/**
+ * Like [OverlayWindow], for content that covers the whole display (the video player, the photo and
+ * collage editors), including the status/navigation bars and the camera-cutout area. Dialogs and
+ * menus opened from it stay in the same host, so they draw above it.
+ */
+@Composable
+fun FullscreenOverlayWindow(content: @Composable (Transition<Boolean>) -> Unit) {
+    val host = LocalFullscreenOverlayHost.current
+        ?: error("FullscreenOverlayWindow needs a fullscreen overlay host higher up")
+    HostedOverlay(host) { transition ->
+        // The backdrop behind a full-display page is the page itself, not the gallery hidden under
+        // it: a plain dim scrim reads correctly here, while haze would sample the gallery.
+        CompositionLocalProvider(
+            LocalOverlayHost provides host,
+            LocalRootHaze provides null
+        ) {
+            content(transition)
+        }
+    }
+}
+
+@Composable
+private fun HostedOverlay(
+    host: OverlayHostState?,
+    content: @Composable (Transition<Boolean>) -> Unit
+) {
+    val resolved = host ?: error("OverlayWindow needs an OverlayHost higher up")
     val entry = remember { OverlayEntry(content) }
     SideEffect { entry.content = content }
-    DisposableEffect(host, entry) {
-        host.entries.add(entry)
+    DisposableEffect(resolved, entry) {
+        resolved.entries.add(entry)
         onDispose {
             entry.removed = true
             entry.visibility.targetState = false
