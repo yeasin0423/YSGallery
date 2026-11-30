@@ -161,13 +161,11 @@ class MainActivity : ComponentActivity() {
                     onCloseViewRequest = { finish() },
                     onExternalEditResult = { uri ->
                         // The caller asked to edit this file: hand the saved result back and leave.
-                        setResult(
-                            RESULT_OK,
-                            Intent()
-                                .setData(uri)
-                                .setClipData(ClipData.newRawUri(null, uri))
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        )
+                        val result = Intent()
+                        result.setData(uri)
+                        result.setClipData(ClipData.newRawUri(null, uri))
+                        result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        setResult(RESULT_OK, result)
                         finish()
                     },
                     pickRequest = pickRequest.value,
