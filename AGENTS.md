@@ -12,10 +12,11 @@ The UI is **Samsung One UI styling only** and **English only**. The upstream pro
 languages (Samsung One UI, Google Gemini, iOS Liquid Glass, Xiaomi HyperOS) and English/German strings;
 this fork intentionally keeps only One UI and English.
 
-This fork is built around its photo editor: crop/rotate/mirror, adjust, filters, portrait background
-blur, bokeh, drawing (brush, eraser, blur, mosaic), text labels with fonts, frames, before/after
-comparison and a floating text bar. Videos and GIFs are intentionally not editable
-(`MediaItem.isImage` gates the entry point); do not enable it without a full video pipeline.
+This fork is built around its photo editor: crop/rotate/mirror, adjust, filters, focus blur, manual
+blur, bokeh, drawing (brush, eraser, mosaic), text labels with fonts, frames, before/after comparison
+and a floating text bar. Videos and GIFs are intentionally not editable (`MediaItem.isImage` gates the
+entry point); the video export pipeline was removed, so do not reintroduce editing without building a
+full pipeline for it.
 
 ## Repository layout
 
@@ -64,8 +65,11 @@ reproduced by the exporter, in this order:
 7. text labels (`EditorText.kt`)
 8. frame (`EditorFrame.kt`)
 
-- `EditSpec` is the single source of truth passed to `saveImage`/`saveVideo`; add new effects there and
+- `EditSpec` is the single source of truth passed to `saveImage`; add new effects there and
   in `EditorSnapshot` (undo), `applySnapshot`, `reset` and the `changed` check.
+- The Blur tab has two tools: **Focus area** (portrait background blur, `EditorFocusBlur.kt`) and
+  **Manual blur** (painted patches). Mosaic is a patch style in Draw, not a separate tab. Do not move
+  mosaic out of Draw or add a blur brush to Draw.
 - Strokes, labels, patches and orbs store normalized coordinates so rotation, mirroring and cropping
   carry them along.
 - The before/after original is the current frame with adjustments, filters, bokeh, ink, patches,
@@ -77,6 +81,22 @@ reproduced by the exporter, in this order:
   is what stops the system from shrinking the page when the IME appears.
 - Selecting a lead photo opens the editor through `MediaDetailScreen`; closing it with unsaved changes
   must go through `requestClose`.
+
+## Player and system entry points
+
+- `ui/components/VideoPlayerScreen.kt` is the only screen on the `FullscreenOverlayWindow` /
+  `LocalFullscreenOverlayHost` path; the photo and collage editors stay on the normal `OverlayWindow`.
+  The fullscreen host hides the system bars, uses the short edge for the cutout and paints the decor
+  black, so landscape video fills the screen with no strip around the punch-hole.
+- The player's `AUTO` orientation maps to `SCREEN_ORIENTATION_FULL_SENSOR`, so it follows the sensor
+  even when the phone's rotation lock is on. Closing forces portrait immediately and restores
+  `originalOrientation` on dispose; re-assert the white system-bar tint after rotation if you touch it.
+- Picker mode lists only the requested kind everywhere (photos, albums, favorites) and hides albums
+  that contain only the other kind. `MediaItem.isImage` treats stills and GIFs as images.
+- External `ACTION_VIEW` opens the viewer. `ACTION_EDIT`, the camera `REVIEW` actions and
+  `ACTION_ATTACH_DATA` open the editor directly; a save writes a copy, returns its URI with
+  `RESULT_OK` and finishes. A plain view is not closed when it is edited from inside the app, and GIFs
+  remain non-editable.
 
 ## Build and verification
 

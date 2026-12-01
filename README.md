@@ -38,7 +38,7 @@ Settings, thumbnails and edits stay in local storage.
 | Android | 10+ (API 29) |
 | Media | Photos, videos, GIFs (editing is photos only) |
 | Storage | Internal storage and SD card |
-| Editor | Crop, adjust, filters, bokeh, draw, text, frames |
+| Editor | Crop, adjust, filters, blur, draw, text, frames |
 | Designs | Samsung One UI only |
 | Languages | English only |
 | Permissions | Photo/video access only; no network |
@@ -50,17 +50,18 @@ Settings, thumbnails and edits stay in local storage.
 | --- | --- |
 | **One UI look** | AMOLED-friendly dark and light palettes, grouped cards, floating frosted bars, compact titles and smooth page transitions. |
 | **Library** | Photos, videos and GIFs from internal storage and the SD card, with adjustable deep zoom that keeps huge photos and long screenshots readable. |
+| **Player** | Fullscreen video playback: landscape clips fill the screen edge to edge, the controls stay legible over any frame, and the player follows the phone's sensor even when system rotation lock is on. |
 | **Albums** | Create, rename, hide and nest albums; move media or whole albums between storage volumes. |
 | **Collage** | Select two to nine photos and combine them into one image with a choice of templates, then save it straight to the gallery. |
 | **Keep or clear** | Favorites and a trash you can empty from Settings. |
 | **Storage overview** | Free and used space for internal storage and the SD card, with per-category breakdowns. |
-| **Open with** | Receives photos and videos from other apps, like the system gallery, and appears in the system photo picker. |
+| **Open with** | Receives photos and videos from other apps, appears in the system photo picker, and handles the system screenshot **Edit** action: open the shot, save the edited copy and return it to the caller. |
 | **Older devices** | Adjustable graphics-quality tiers for low-memory or older phones. |
 | **Private by default** | No internet permission, no analytics, no crash reporting, no account. |
 
 ## The editor
 
-The editor opens from any photo; videos and GIFs are intentionally not editable yet. It works in
+The editor opens from any photo; videos and GIFs are intentionally not editable. It works in
 six tabs:
 
 | Tab | What it does |
@@ -68,8 +69,8 @@ six tabs:
 | **Crop** | Free or fixed ratios, quarter-turn rotation either way, mirror horizontally or vertically. |
 | **Adjust** | Brightness, contrast, saturation, warmth, tint, black point, white point and highlights. |
 | **Filters** | 27 live presets, including retro film and tape looks; seventeen frames, from plain borders to film perforations, corner marks, coloured mats and printed captions; five bokeh light styles. Filters, Frames and Bokeh are separate sections of the tab. |
-| **Blur** | Portrait background blur: drag the focus circle over the subject, then set the focus radius, the blur radius and an optional bokeh light set. The subject stays sharp while the background softens with a feathered edge. |
-| **Draw** | Brush, eraser, blur brush and mosaic brush, one width slider, stroke or circular patch shapes. Mosaic paints hard square blocks, not blur. |
+| **Blur** | Two tools. **Focus area** keeps the subject sharp while the background softens with a feathered edge; drag the focus circle over the subject and set the focus and blur radii. **Manual blur** paints softening wherever you drag. |
+| **Draw** | Brush, eraser and mosaic, one width slider, stroke or circular patch shapes. Mosaic paints hard square blocks, not blur. |
 | **Text** | Multiple draggable, resizable and rotatable labels in twenty-four font styles, from elegant serif and editorial italics to marker and typewriter, plus outline, neon and shadow effects, typed in a floating writing bar that rides above the keyboard. |
 
 Everything else the editor needs is there too: undo, redo and reset; a before/after button above the
@@ -127,7 +128,7 @@ builds that committed it in three parts were purged from the history so clones s
 ```text
 app/src/main/java/com/gallery/app/   app shell, gallery, editor, design system
 app/src/main/res/                    strings, themes, launcher icons
-docs/                                README artwork and project documentation
+docs/                                README artwork
 fastlane/metadata/android/en-US/     store listing (English only)
 gradle/wrapper/                      Gradle 8.9 wrapper
 .github/workflows/                   manual release builds

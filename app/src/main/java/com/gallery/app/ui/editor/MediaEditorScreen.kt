@@ -143,7 +143,6 @@ import com.gallery.app.ui.design.DialogButtonStyle
 import com.gallery.app.ui.design.MenuEntry
 import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.ThemedPopupMenu
-import com.gallery.app.ui.design.ThemedProgressBar
 import com.gallery.app.ui.design.ThemedToolItem
 import com.gallery.app.ui.design.blockTouchesBelow
 import com.gallery.app.ui.design.pressScale
@@ -300,7 +299,6 @@ fun MediaEditorScreen(
     var textSizeGestureStart by remember { mutableStateOf<EditorSnapshot?>(null) }
     var textFont by remember { mutableStateOf(TextFont.Bold) }
     var saving by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
 
     // One text paint shared by every preview frame, so the preview matches the export's metrics.
     val textPaint = remember {
@@ -1076,7 +1074,6 @@ fun MediaEditorScreen(
     fun saveCopy() {
         if (saving || !changed) return
         saving = true
-        progress = 0f
         val spec = EditSpec(
             rotation = rotation,
             flipHorizontal = flipHorizontal,
@@ -1092,18 +1089,6 @@ fun MediaEditorScreen(
             textOverlays = textOverlays
         )
         scope.launch {
-            if (item.isVideo) {
-                runCatching { MediaEditor.saveVideo(context, item, spec) { progress = it } }
-                    .onSuccess {
-                        saving = false
-                        Toast.makeText(context, strings.editSaved, Toast.LENGTH_SHORT).show()
-                        if (!finishOnSave) onEdited()
-                        onEditSaved(item.uri)
-                        if (!finishOnSave) onClose()
-                    }
-                    .onFailure { onSaveFailed(it) }
-                return@launch
-            }
             runCatching { MediaEditor.saveImage(context, item, spec, overwrite = false) }
                 .onSuccess { result ->
                     when (result) {
@@ -1121,7 +1106,6 @@ fun MediaEditorScreen(
     fun overwrite() {
         if (saving || !changed || !canOverwrite) return
         saving = true
-        progress = 0f
         val spec = EditSpec(
             rotation = rotation,
             flipHorizontal = flipHorizontal,
@@ -2392,11 +2376,7 @@ fun MediaEditorScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (item.isVideo) {
-                        ThemedProgressBar(progress = progress, modifier = Modifier.width(220.dp))
-                    } else {
-                        CircularProgressIndicator(color = palette.accent)
-                    }
+                    CircularProgressIndicator(color = palette.accent)
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(strings.saving, color = Color.White, fontSize = 15.sp)
                 }

@@ -1,5 +1,3 @@
-@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-
 package com.gallery.app.ui.editor
 
 import android.app.PendingIntent
@@ -16,41 +14,24 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
-import androidx.media3.common.Effect
-import androidx.media3.effect.Crop
-import androidx.media3.effect.ScaleAndRotateTransformation
-import androidx.media3.transformer.Composition
-import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.Effects
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.ProgressHolder
-import androidx.media3.transformer.Transformer
 import androidx.compose.ui.graphics.toArgb
 import com.gallery.app.data.ThumbnailManager
 import com.gallery.app.model.MediaItem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import androidx.media3.common.MediaItem as ExoMediaItem
 
 /** Crop rectangle in 0..1 coordinates of the rotated/flipped frame (y grows downwards). */
 data class NormalizedRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -116,7 +97,7 @@ sealed interface ImageSaveResult {
 /** A rendered edit waiting in the cache directory. */
 private data class RenderedImage(val file: File, val extension: String, val mimeType: String)
 
-/** Loading previews and exporting edited copies of images and videos. */
+/** Loading previews and exporting edited copies of images. */
 object MediaEditor {
 
     /** Largest side of a saved image; keeps full-resolution decodes of 50 MP photos within memory. */
@@ -130,9 +111,7 @@ object MediaEditor {
     )
 
     suspend fun loadPreview(context: Context, item: MediaItem, maxSize: Int = 1600): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (item.isVideo) loadVideoFrame(context, item.uri, maxSize) else decodeImage(context, item.uri, maxSize)
-        }.getOrNull()
+        runCatching { decodeImage(context, item.uri, maxSize) }.getOrNull()
     }
 
     /**
@@ -208,28 +187,6 @@ object MediaEditor {
                     (info.size.height * scale).roundToInt().coerceAtLeast(1)
                 )
             }
-        }
-    }
-
-    private fun loadVideoFrame(context: Context, uri: Uri, maxSize: Int): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            val videoWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val videoHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            val frame = retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSize, maxSize)
-                ?: return null
-            // Some retrievers return frames without the container rotation applied; detect that by
-            // comparing the frame's orientation with the displayed orientation and rotate if needed.
-            if (rotation % 180 != 0 && videoWidth > 0 && videoHeight > 0) {
-                val displayedLandscape = videoHeight >= videoWidth
-                val frameLandscape = frame.width >= frame.height
-                if (displayedLandscape != frameLandscape) return transform(frame, rotation, false, false)
-            }
-            return frame
-        } finally {
-            runCatching { retriever.release() }
         }
     }
 
@@ -817,88 +774,6 @@ object MediaEditor {
             }
             edited.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
             edited.saveAttributes()
-        }
-    }
-
-    /**
-     * Exports an edited copy of a video with Media3 Transformer (rotation/mirroring and crop as GPU
-     * effects), then stores it next to the original. [onProgress] reports 0..1.
-     */
-    suspend fun saveVideo(context: Context, item: MediaItem, spec: EditSpec, onProgress: (Float) -> Unit): Uri {
-        val output = File(context.cacheDir, "edit_${System.currentTimeMillis()}.mp4")
-        try {
-            withContext(Dispatchers.Main) {
-                suspendCancellableCoroutine { continuation ->
-                    val effects = mutableListOf<Effect>()
-                    if (spec.rotation % 360 != 0 || spec.flipHorizontal || spec.flipVertical) {
-                        effects += ScaleAndRotateTransformation.Builder()
-                            .setScale(if (spec.flipHorizontal) -1f else 1f, if (spec.flipVertical) -1f else 1f)
-                            // Media3 rotates counter-clockwise; the editor rotates clockwise.
-                            .setRotationDegrees(((360 - spec.rotation % 360) % 360).toFloat())
-                            .build()
-                    }
-                    if (!spec.crop.isFull) {
-                        val c = spec.crop
-                        // Normalized device coordinates: x and y in -1..1, y pointing up.
-                        effects += Crop(2f * c.left - 1f, 2f * c.right - 1f, 1f - 2f * c.bottom, 1f - 2f * c.top)
-                    }
-                    val edited = EditedMediaItem.Builder(ExoMediaItem.fromUri(item.uri))
-                        .setEffects(Effects(emptyList(), effects))
-                        .build()
-
-                    val handler = Handler(Looper.getMainLooper())
-                    val transformer = Transformer.Builder(context)
-                        .addListener(object : Transformer.Listener {
-                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                                if (continuation.isActive) continuation.resume(Unit)
-                            }
-
-                            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                                if (continuation.isActive) continuation.resumeWithException(exportException)
-                            }
-                        })
-                        .build()
-                    transformer.start(edited, output.absolutePath)
-
-                    val holder = ProgressHolder()
-                    val poll = object : Runnable {
-                        override fun run() {
-                            if (!continuation.isActive) return
-                            if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
-                                onProgress(holder.progress / 100f)
-                            }
-                            handler.postDelayed(this, 150)
-                        }
-                    }
-                    handler.post(poll)
-                    continuation.invokeOnCancellation {
-                        handler.removeCallbacks(poll)
-                        transformer.cancel()
-                    }
-                }
-            }
-            onProgress(1f)
-
-            return withContext(Dispatchers.IO) {
-                val volume = volumeNameOf(context, item)
-                val collection = MediaStore.Video.Media.getContentUri(volume)
-                val uri = insertPending(
-                    context, collection, editedName(item, "mp4"), "video/mp4", item.relativePath,
-                    fallbackDirectory = Environment.DIRECTORY_MOVIES
-                )
-                try {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        output.inputStream().use { it.copyTo(out) }
-                    } ?: error("no output stream")
-                    publish(context, uri)
-                } catch (e: Exception) {
-                    context.contentResolver.delete(uri, null, null)
-                    throw e
-                }
-                uri
-            }
-        } finally {
-            output.delete()
         }
     }
 
