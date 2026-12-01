@@ -64,8 +64,8 @@ import com.gallery.app.ui.design.LocalOverlayHost
 import com.gallery.app.ui.design.LocalRootHaze
 import com.gallery.app.ui.design.OverlayHost
 import com.gallery.app.ui.design.OverlayHostState
-import com.gallery.app.ui.design.FullscreenOverlayWindow
 import com.gallery.app.ui.design.LocalFullscreenOverlayHost
+import com.gallery.app.ui.design.OverlayWindow
 import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.DialogButton
 import com.gallery.app.ui.design.DialogButtonStyle
@@ -375,7 +375,7 @@ fun GalleryApp(
             Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(sideInsets)) {
                 OverlayHost(overlayHost)
             }
-            // The player and the editors cover the whole display, cutout and system bars included.
+            // The video player covers the whole display, cutout and system bars included.
             OverlayHost(fullscreenOverlayHost)
         }
     }
@@ -878,7 +878,7 @@ private fun GalleryAppContent(
 
             // Collage takes over the window, like the photo editor does from the detail page.
             collageItems?.let { items ->
-                FullscreenOverlayWindow {
+                OverlayWindow {
                     CollageEditorScreen(
                         items = items,
                         onSaved = onMediaEdited,

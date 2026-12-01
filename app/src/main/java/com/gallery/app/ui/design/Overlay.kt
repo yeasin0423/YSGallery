@@ -111,7 +111,7 @@ private var nextOverlayId = 0L
 val LocalOverlayHost = staticCompositionLocalOf<OverlayHostState?> { null }
 
 /**
- * Host for overlays that must use the whole display - the video player and the editors. Unlike
+ * Host for overlays that must use the whole display - currently the video player. Unlike
  * [LocalOverlayHost] it is not inset by the system bars or the camera cutout, so a black player
  * really reaches every edge in landscape instead of leaving a strip beside a punch-hole camera.
  */
@@ -145,9 +145,9 @@ fun OverlayWindow(content: @Composable (Transition<Boolean>) -> Unit) {
 }
 
 /**
- * Like [OverlayWindow], for content that covers the whole display (the video player, the photo and
- * collage editors), including the status/navigation bars and the camera-cutout area. Dialogs and
- * menus opened from it stay in the same host, so they draw above it.
+ * Like [OverlayWindow], for content that covers the whole display (currently the video player),
+ * including the status/navigation bars and the camera-cutout area. Dialogs and menus opened from it
+ * stay in the same host, so they draw above it.
  */
 @Composable
 fun FullscreenOverlayWindow(content: @Composable (Transition<Boolean>) -> Unit) {

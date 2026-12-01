@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -78,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -190,9 +190,9 @@ fun VideoPlayerScreen(
     var orientation by remember { mutableStateOf(PlayerOrientation.AUTO) }
 
     // The player canvas is always black, so its system bar icons must stay white even when the gallery
-    // is in the light theme. Put the theme's own choice back when the player closes. The window also
-    // draws into the camera-cutout area while it is open: in landscape Android otherwise letterboxes
-    // the window away from a punch-hole, leaving a visible strip that makes playback not truly fullscreen.
+    // is in the light theme. Put the theme's own choice back when the player closes. The window keeps
+    // the normal cutout mode; its background is painted black instead, so the letterbox strip beside a
+    // landscape punch-hole is black rather than the light theme's white.
     DisposableEffect(activity) {
         val window = activity?.window
         if (window == null) {
@@ -206,24 +206,21 @@ fun VideoPlayerScreen(
             controller.isAppearanceLightStatusBars = false
             controller.isAppearanceLightNavigationBars = false
             window.attributes = window.attributes.apply {
-                // ALWAYS on Android 11+ so the black player reaches into a side punch-hole in
-                // landscape; SHORT_EDGES is the closest older equivalent.
                 layoutInDisplayCutoutMode =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    } else {
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             // Anything the page does not cover (the cutout itself, a sliver beside it) must be black,
             // not the light theme's window background.
-            window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+            val black = android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK)
+            window.setBackgroundDrawable(black)
+            window.decorView.background = black
             onDispose {
                 controller.isAppearanceLightStatusBars = previousStatus
                 controller.isAppearanceLightNavigationBars = previousNavigation
                 window.attributes = window.attributes.apply {
                     layoutInDisplayCutoutMode = previousCutout
                 }
+                window.setBackgroundDrawable(previousBackground)
                 window.decorView.background = previousBackground
             }
         }
@@ -242,6 +239,18 @@ fun VideoPlayerScreen(
         } else {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+    // A rotation recomposes the theme above this page, and the theme re-applies its own system-bar icon
+    // tint (dark icons in the light theme). On the black player that painted the plain status-bar icons
+    // - Wi-Fi, signal - black on black, so they vanished when the bars were swiped in. Assert the white
+    // icons again here, after the theme. This does not touch bar visibility, so it cannot re-hide them
+    // while the page is closing.
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(activity, configuration) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, hostView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
     }
 
     val exoPlayer = remember(item.uri) {
@@ -339,10 +348,13 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Closing pauses first, so the exit fade never leaves audio running behind the viewer.
+    // Closing pauses first, so the exit fade never leaves audio running behind the viewer. The page
+    // rotates back to portrait right away, not in onDispose: waiting for the exit animation showed the
+    // media viewer in landscape for a moment first. onDispose puts the activity's own preference back.
     val requestClose = {
         pausedByUser = true
         exoPlayer.pause()
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         onClose()
     }
     BackHandler(onBack = requestClose)

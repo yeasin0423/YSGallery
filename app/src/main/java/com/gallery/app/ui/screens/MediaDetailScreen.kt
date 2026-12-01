@@ -120,6 +120,7 @@ import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 import com.gallery.app.ui.design.HazeSource
 import com.gallery.app.ui.design.FullscreenOverlayWindow
+import com.gallery.app.ui.design.OverlayWindow
 import com.gallery.app.ui.editor.MediaEditorScreen
 import androidx.compose.animation.core.animateFloat
 import kotlin.math.abs
@@ -197,13 +198,24 @@ fun MediaDetailScreen(
     var showControls by remember { mutableStateOf(true) }
     // The video opened by the Play button, shown on its own full-screen page above the viewer.
     var playingVideo by remember { mutableStateOf<MediaItem?>(null) }
+    // The photo editor is open over the viewer.
+    var editingItem by remember {
+        // An edit request from another app opens the editor over the viewer straight away. GIFs are
+        // never editable here, even if a caller sent ACTION_EDIT for one.
+        val initial = mediaList.getOrNull(initialIndex.coerceIn(0, mediaList.lastIndex))
+        mutableStateOf(if (startInEditor && initial?.isImage == true) initial else null)
+    }
     // Hiding the controls also hides Android's status and navigation bars (a swipe from the edge shows them briefly).
     val hostView = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.LaunchedEffect(showControls, playingVideo) {
+    androidx.compose.runtime.LaunchedEffect(showControls, playingVideo, editingItem) {
         val window = hostView.context.findActivity()?.window ?: return@LaunchedEffect
+        // While the player is open it owns the system bars itself, so do not fight it from here.
+        if (playingVideo != null) return@LaunchedEffect
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, hostView)
         controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (showControls) {
+        // The editor is a normal page with a status bar, not a fullscreen canvas: keep the bars up so
+        // its top bar sits below the punch-hole camera instead of underneath it.
+        if (showControls || editingItem != null) {
             controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         } else {
             controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -223,12 +235,6 @@ fun MediaDetailScreen(
     // The ⋯ menu in the top bar.
     var showMoreMenu by remember { mutableStateOf(false) }
     var moreMenuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var editingItem by remember {
-        // An edit request from another app opens the editor over the viewer straight away. GIFs are
-        // never editable here, even if a caller sent ACTION_EDIT for one.
-        val initial = mediaList.getOrNull(initialIndex.coerceIn(0, mediaList.lastIndex))
-        mutableStateOf(if (startInEditor && initial?.isImage == true) initial else null)
-    }
     // Bumped after a save so the viewer drops the bitmap Coil had cached for the old file.
     var editVersion by remember { mutableIntStateOf(0) }
     var viewerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -690,10 +696,10 @@ fun MediaDetailScreen(
         )
     }
 
-    // Crop / rotate / mirror editor, shown above everything (bars included) in the overlay host. It settles
-    // in from a slight zoom while fading in, as if the photo shrinks into the editor's frame.
+    // Crop / rotate / mirror editor, opened over the viewer in the overlay host. It settles in from a
+    // slight zoom while fading in, as if the photo shrinks into the editor's frame.
     editingItem?.let { item ->
-        FullscreenOverlayWindow { transition ->
+        OverlayWindow { transition ->
             val progress by transition.animateFloat(
                 transitionSpec = {
                     if (targetState) spring(dampingRatio = 0.9f, stiffness = 420f) else tween(180)
@@ -714,9 +720,16 @@ fun MediaDetailScreen(
                     item = item,
                     onClose = { editingItem = null },
                     onEditSaved = { savedUri ->
-                        editVersion++
-                        onEditResult?.invoke(savedUri)
-                    }
+                        val external = onEditResult
+                        if (external != null) {
+                            // An ACTION_EDIT caller gets the result and the activity leaves; reloading
+                            // the viewer underneath would only flash the edited file on screen.
+                            external.invoke(savedUri)
+                        } else {
+                            editVersion++
+                        }
+                    },
+                    finishOnSave = onEditResult != null
                 )
             }
         }

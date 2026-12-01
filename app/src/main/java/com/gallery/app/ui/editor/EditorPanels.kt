@@ -11,17 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,10 +66,6 @@ internal fun EditorTabs(selected: EditorTab, enabled: Boolean, onSelect: (Editor
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            // The pills follow the editor into the full-display host, so keep them off a side cutout.
-            .windowInsetsPadding(
-                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-            )
             // A little breathing room under the pills so they don't hug the gesture bar.
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp)
             .clip(CircleShape)

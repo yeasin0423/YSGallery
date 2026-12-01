@@ -48,14 +48,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -235,7 +234,9 @@ private sealed interface CropRatio {
 fun MediaEditorScreen(
     item: MediaItem,
     onClose: () -> Unit,
-    onEditSaved: (Uri) -> Unit = {}
+    onEditSaved: (Uri) -> Unit = {},
+    /** The caller finishes the activity after a save (an ACTION_EDIT result); keep this page up. */
+    finishOnSave: Boolean = false
 ) {
     val context = LocalContext.current
     val palette = LocalAppTheme.current.palette
@@ -520,10 +521,11 @@ fun MediaEditorScreen(
             if (saved.overwritten) strings.overwritten else strings.editSaved,
             Toast.LENGTH_SHORT
         ).show()
-        onEdited()
-        // The viewer underneath still holds the old bitmap; let it reload the file.
+        if (!finishOnSave) onEdited()
+        // The viewer underneath still holds the old bitmap; let it reload the file. When another app
+        // asked for an ACTION_EDIT result, the callback finishes the activity instead.
         onEditSaved(saved.uri)
-        onClose()
+        if (!finishOnSave) onClose()
     }
 
     fun onSaveFailed(error: Throwable) {
@@ -542,9 +544,9 @@ fun MediaEditorScreen(
                         .onSuccess {
                             Toast.makeText(context, strings.overwritten, Toast.LENGTH_SHORT).show()
                             saving = false
-                            onEdited()
+                            if (!finishOnSave) onEdited()
                             onEditSaved(item.uri)
-                            onClose()
+                            if (!finishOnSave) onClose()
                         }
                         .onFailure {
                             saving = false
@@ -1095,9 +1097,9 @@ fun MediaEditorScreen(
                     .onSuccess {
                         saving = false
                         Toast.makeText(context, strings.editSaved, Toast.LENGTH_SHORT).show()
-                        onEdited()
+                        if (!finishOnSave) onEdited()
                         onEditSaved(item.uri)
-                        onClose()
+                        if (!finishOnSave) onClose()
                     }
                     .onFailure { onSaveFailed(it) }
                 return@launch
@@ -2473,11 +2475,9 @@ private fun EditorTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            // The editor is a full-display page now, so its bar avoids a side punch-hole itself.
-            .windowInsetsPadding(
-                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-            )
+            // The safe-drawing inset covers the status bar and the punch-hole cutout, so the buttons
+            // stay below the camera even if the bars are hidden while the editor opens.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .height(68.dp)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
