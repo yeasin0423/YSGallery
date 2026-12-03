@@ -38,7 +38,13 @@ class ExternalViewRequest(
     val uri: Uri,
     val uris: List<Uri> = listOf(uri),
     /** Another app asked to edit the file, not just to show it: the editor opens right away. */
-    val edit: Boolean = false
+    val edit: Boolean = false,
+    /**
+     * A camera's post-shot hand-over (its review screen, or a plain view launched by the camera):
+     * expand the file to the camera folder and show a video as a still with a Play button so the roll
+     * can be swiped. Other apps keep the single-file viewer.
+     */
+    val fromCamera: Boolean = false
 ) {
     val items = mutableStateOf<List<MediaItem>>(emptyList())
     val initialIndex = mutableStateOf(0)
@@ -51,8 +57,8 @@ class ExternalViewRequest(
 
 /**
  * Shows the handed-over files in the viewer of the current design; closing returns to the other app.
- * A video opens straight in the full-screen player. Photos - and a batch whose first file is a photo -
- * use the swiping viewer.
+ * A video from another app opens straight in the full-screen player. A camera hand-over stays in the
+ * swiping viewer: photos and videos alike, with a still and a Play button for videos.
  *
  * Files that are in the phone's media library (a camera's shots) get the same viewer as inside the
  * gallery - favourite, edit, share and delete (to the trash, confirmed by the system). Files from
@@ -91,12 +97,12 @@ fun ExternalMediaViewer(
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         // A video another app opened with the gallery opens as the player itself, not as the regular
-        // media page with a play button. This also covers a batch whose first file is a video. Back
-        // then closes the player (and the gallery) instead of revealing a media page underneath.
+        // media page with a play button. A camera hand-over keeps the pager so the rest of the roll
+        // can be swiped; its videos show a Play button instead of starting by themselves.
         val openedItem = items.getOrNull(
             request.initialIndex.value.coerceIn(0, items.lastIndex.coerceAtLeast(0))
         )
-        val openedVideo = openedItem?.takeIf { it.isVideo }
+        val openedVideo = openedItem?.takeIf { it.isVideo && !request.fromCamera }
         if (openedVideo != null) {
             // The player lives in the full-display host so it reaches the camera cutout in landscape
             // instead of leaving a strip at the side of the window.
@@ -143,10 +149,10 @@ fun ExternalMediaViewer(
  * Loads every file of [request] (blocking I/O; call it off the main thread). Files that no longer
  * exist - a shot deleted since the camera handed the list over - are left out rather than shown blank.
  *
- * A file from the phone's media library is expanded to its whole folder: tapping one camera shot then
- * swipes through every photo and video in the camera roll, even when the camera handed over only the
- * file that was tapped. Files handed over by other apps (chat attachments, FileProvider files) stay a
- * single-item list unless their own folder can be resolved.
+ * A file from the phone's media library is expanded to its whole folder only for a camera hand-over:
+ * tapping one camera shot then swipes through every photo and video in the camera roll, even when the
+ * camera handed over only the file that was tapped. A file opened by any other app stays on that item
+ * (plus whatever ClipData the sender attached).
  */
 suspend fun loadExternalRequest(context: Context, request: ExternalViewRequest, typeHint: String?) {
     val readable = request.uris.filter { uri ->
@@ -159,7 +165,9 @@ suspend fun loadExternalRequest(context: Context, request: ExternalViewRequest, 
 
     // The opened file's folder, when it is a real MediaStore row. getAllMedia(bucketId) never applies
     // the hidden-album filter, so a deliberately hidden camera folder still swipes normally here.
-    val siblings = if (opened != null && opened.bucketId.isNotBlank() && opened.uri.authority == MediaStore.AUTHORITY) {
+    val siblings = if (request.fromCamera && opened != null && opened.bucketId.isNotBlank() &&
+        opened.uri.authority == MediaStore.AUTHORITY
+    ) {
         runCatching {
             MediaRepository(context).getAllMedia(bucketId = opened.bucketId, includeHidden = true)
         }.getOrDefault(emptyList())

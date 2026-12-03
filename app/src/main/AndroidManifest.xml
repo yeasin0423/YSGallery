@@ -26,6 +26,14 @@
 
     <!-- Explicitly NO internet permission requested -->
 
+    <!-- Android 11+ package visibility: lets the gallery tell whether a plain "Open with" came from
+         the camera app, so only a camera hand-over swipes through the camera roll. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".GalleryApplication"
         android:allowBackup="true"

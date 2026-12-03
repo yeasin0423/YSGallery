@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -199,7 +200,9 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_VIEW -> {
                 pickRequest.value = null
-                handleViewIntent(intent)
+                // Only a camera's hand-over swipes through the folder; a file manager or chat app
+                // opening the same file stays on that one item.
+                handleViewIntent(intent, fromCamera = isCameraCaller())
             }
             // The system screenshot preview's "Edit" button, or any other app that hands a photo
             // over for editing: show it in the viewer with the editor already open.
@@ -207,14 +210,39 @@ class MainActivity : ComponentActivity() {
                 pickRequest.value = null
                 handleViewIntent(intent, edit = true)
             }
-            // The OEM camera's post-shot review screen and "Attach to" both behave like "Open with".
-            Intent.ACTION_ATTACH_DATA,
+            // The OEM camera's post-shot review screen. This is the shot gallery: expand it to the
+            // camera folder and show videos as a still with a Play button so they can be swiped.
             "com.android.camera.action.REVIEW", "android.provider.action.REVIEW" -> {
+                pickRequest.value = null
+                handleViewIntent(intent, fromCamera = true)
+            }
+            // "Attach to" / set as wallpaper behaves like "Open with", not like the camera review.
+            Intent.ACTION_ATTACH_DATA -> {
                 pickRequest.value = null
                 handleViewIntent(intent)
             }
             Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> handlePickIntent(intent)
         }
+    }
+
+    /**
+     * True when another app's plain ACTION_VIEW came from a camera. Cameras that do not use the
+     * REVIEW actions often launch a normal view from their post-shot screen, so compare the caller
+     * (referrer or calling package) with the apps that answer ACTION_IMAGE_CAPTURE.
+     */
+    private fun isCameraCaller(): Boolean {
+        // getReferrer() returns the caller's package as an android-app:// URI when it is known; it
+        // understands both EXTRA_REFERRER and the referrer Android records for the launch.
+        val caller = callingPackage
+            ?: referrer?.takeIf { it.scheme == "android-app" }?.host
+            ?: return false
+        val cameraPackages = runCatching {
+            packageManager.queryIntentActivities(
+                Intent(MediaStore.ACTION_IMAGE_CAPTURE),
+                PackageManager.MATCH_DEFAULT_ONLY
+            ).mapNotNull { it.activityInfo?.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        return caller in cameraPackages || caller.contains("camera", ignoreCase = true)
     }
 
     private fun handlePickIntent(intent: Intent) {
@@ -292,7 +320,7 @@ class MainActivity : ComponentActivity() {
         finish()
     }
 
-    private fun handleViewIntent(intent: Intent?, edit: Boolean = false) {
+    private fun handleViewIntent(intent: Intent?, edit: Boolean = false, fromCamera: Boolean = false) {
         val action = intent?.action
         if (action != Intent.ACTION_VIEW && action != Intent.ACTION_EDIT &&
             action != Intent.ACTION_ATTACH_DATA &&
@@ -307,7 +335,7 @@ class MainActivity : ComponentActivity() {
         val clip = intent.clipData
         val attached = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else emptyList()
         val uris = (if (uri in attached) attached else listOf(uri) + attached).distinct()
-        val request = ExternalViewRequest(uri, uris, edit = edit)
+        val request = ExternalViewRequest(uri, uris, edit = edit, fromCamera = fromCamera)
         viewRequest.value = request
         val typeHint = intent.type
         lifecycleScope.launch {
