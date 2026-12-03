@@ -55,7 +55,7 @@ Settings, thumbnails and edits stay in local storage.
 | **Collage** | Select two to nine photos and combine them into one image with a choice of templates, then save it straight to the gallery. |
 | **Keep or clear** | Favorites and a trash you can empty from Settings. |
 | **Storage overview** | Free and used space for internal storage and the SD card, with per-category breakdowns. |
-| **Open with** | Receives photos and videos from other apps, appears in the system photo picker, and handles the system screenshot **Edit** action: open the shot, save the edited copy and return it to the caller. |
+| **Open with** | Receives photos and videos from other apps, swipes through the rest of that folder (a camera shot opens the whole camera roll), appears in the system photo picker, and handles the system screenshot **Edit** action: open the shot, save the edited copy and return it to the caller. |
 | **Older devices** | Adjustable graphics-quality tiers for low-memory or older phones. |
 | **Private by default** | No internet permission, no analytics, no crash reporting, no account. |
 

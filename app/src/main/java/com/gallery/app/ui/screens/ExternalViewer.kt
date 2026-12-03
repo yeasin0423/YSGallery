@@ -23,14 +23,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.exifinterface.media.ExifInterface
+import com.gallery.app.data.MediaRepository
 import com.gallery.app.model.MediaItem
 import com.gallery.app.ui.components.VideoPlayerScreen
 import com.gallery.app.ui.design.FullscreenOverlayWindow
 
 /**
- * Photos or videos another app asked to show ("Open with"). Usually one file; a camera app can hand
- * over every shot of its session (as the intent's ClipData) so they can be swiped through, starting
- * at [uri]. [items] is filled in once the files have been looked at.
+ * Photos or videos another app asked to show ("Open with"). Usually one file; the viewer then expands
+ * a library file to its whole folder so a single camera shot can be swiped through the camera roll.
+ * A camera app can also hand over every shot of its session (as the intent's ClipData); those files are
+ * kept after the folder, starting at [uri]. [items] is filled in once the files have been looked at.
  */
 class ExternalViewRequest(
     val uri: Uri,
@@ -140,17 +142,49 @@ fun ExternalMediaViewer(
 /**
  * Loads every file of [request] (blocking I/O; call it off the main thread). Files that no longer
  * exist - a shot deleted since the camera handed the list over - are left out rather than shown blank.
+ *
+ * A file from the phone's media library is expanded to its whole folder: tapping one camera shot then
+ * swipes through every photo and video in the camera roll, even when the camera handed over only the
+ * file that was tapped. Files handed over by other apps (chat attachments, FileProvider files) stay a
+ * single-item list unless their own folder can be resolved.
  */
-fun loadExternalRequest(context: Context, request: ExternalViewRequest, typeHint: String?) {
+suspend fun loadExternalRequest(context: Context, request: ExternalViewRequest, typeHint: String?) {
     val readable = request.uris.filter { uri ->
         uri == request.uri || runCatching {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
         }.getOrDefault(false)
     }
-    val items = readable.map { uri -> externalMediaItem(context, uri, typeHint.takeIf { uri == request.uri }) }
-    request.initialIndex.value = readable.indexOf(request.uri).coerceAtLeast(0)
+    val handled = readable.map { uri -> externalMediaItem(context, uri, typeHint.takeIf { uri == request.uri }) }
+    val opened = handled.firstOrNull { it.uri == request.uri }
+
+    // The opened file's folder, when it is a real MediaStore row. getAllMedia(bucketId) never applies
+    // the hidden-album filter, so a deliberately hidden camera folder still swipes normally here.
+    val siblings = if (opened != null && opened.bucketId.isNotBlank() && opened.uri.authority == MediaStore.AUTHORITY) {
+        runCatching {
+            MediaRepository(context).getAllMedia(bucketId = opened.bucketId, includeHidden = true)
+        }.getOrDefault(emptyList())
+    } else {
+        emptyList()
+    }
+
+    val items = if (siblings.isEmpty()) {
+        handled
+    } else {
+        // Keep any extra files the sender attached from another folder, after the opened file's folder.
+        val seen = siblings.mapTo(HashSet<Any>()) { it.externalKey }
+        siblings + handled.filter { it.externalKey !in seen }
+    }
+    val openedKey = opened?.externalKey
+    request.initialIndex.value = items.indexOfFirst { it.externalKey == openedKey }.coerceAtLeast(0)
     request.items.value = items
 }
+
+/**
+ * Identifies a media file across MediaStore collections: a sender may hand over
+ * `external/file/123`, while the folder query returns `external/images/media/123` for the same row.
+ */
+private val MediaItem.externalKey: Any
+    get() = if (uri.authority == MediaStore.AUTHORITY) id else uri
 
 /**
  * Builds a [MediaItem] for a URI handed over by another app. It may come from MediaStore, a file manager's
@@ -173,6 +207,7 @@ fun externalMediaItem(context: Context, uri: Uri, typeHint: String?): MediaItem 
     var dateTaken = 0L
     var dataPath = ""
     var relativePath = ""
+    var bucketId = ""
     var bucketName = ""
 
     runCatching {
@@ -193,6 +228,7 @@ fun externalMediaItem(context: Context, uri: Uri, typeHint: String?): MediaItem 
                     cursor.getColumnIndex(column).takeIf { it >= 0 && !cursor.isNull(it) }?.let { cursor.getString(it) }
                 text(MediaStore.MediaColumns.DATA)?.let { dataPath = it }
                 text(MediaStore.MediaColumns.RELATIVE_PATH)?.let { relativePath = it }
+                text(MediaStore.MediaColumns.BUCKET_ID)?.let { bucketId = it }
                 text(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)?.let { bucketName = it }
             }
         }
@@ -241,6 +277,7 @@ fun externalMediaItem(context: Context, uri: Uri, typeHint: String?): MediaItem 
         orientation = orientation,
         dataPath = dataPath,
         relativePath = relativePath,
+        bucketId = bucketId,
         bucketDisplayName = bucketName
     )
 }

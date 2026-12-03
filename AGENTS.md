@@ -93,10 +93,11 @@ reproduced by the exporter, in this order:
   `originalOrientation` on dispose; re-assert the white system-bar tint after rotation if you touch it.
 - Picker mode lists only the requested kind everywhere (photos, albums, favorites) and hides albums
   that contain only the other kind. `MediaItem.isImage` treats stills and GIFs as images.
-- External `ACTION_VIEW` opens the viewer. `ACTION_EDIT`, the camera `REVIEW` actions and
-  `ACTION_ATTACH_DATA` open the editor directly; a save writes a copy, returns its URI with
-  `RESULT_OK` and finishes. A plain view is not closed when it is edited from inside the app, and GIFs
-  remain non-editable.
+- External `ACTION_VIEW` opens the viewer. A file from MediaStore is expanded to its whole bucket, so a
+  single camera shot swipes through the camera roll (images and videos); files from other apps stay on
+  their own. `ACTION_EDIT`, the camera `REVIEW` actions and `ACTION_ATTACH_DATA` open the editor
+  directly; a save writes a copy, returns its URI with `RESULT_OK` and finishes. A plain view is not
+  closed when it is edited from inside the app, and GIFs remain non-editable.
 
 ## Build and verification
 

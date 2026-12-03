@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: GalleryViewModel by viewModels()
 
-    /** Set when another app opened a photo or video with "Open with"; the activity then shows only that file. */
+    /** Set when another app opened a photo or video with "Open with"; the viewer then swipes its folder. */
     private val viewRequest = mutableStateOf<ExternalViewRequest?>(null)
 
     /**
