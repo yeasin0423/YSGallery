@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -53,6 +55,9 @@ import androidx.compose.ui.unit.sp
 import com.gallery.app.PerformanceProfile
 import com.gallery.app.data.MediaRepository
 import com.gallery.app.ui.design.ThemedRadioIndicator
+import com.gallery.app.ui.design.DialogButton
+import com.gallery.app.ui.design.DialogButtonStyle
+import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.bottomBarContentPadding
 import com.gallery.app.ui.design.pressScale
 import com.gallery.app.ui.i18n.LanguageState
@@ -80,6 +85,7 @@ internal fun OneUiMenuContent(
     onOpenDesign: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenHelp: () -> Unit,
     onOpenInfo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -95,6 +101,8 @@ internal fun OneUiMenuContent(
         }
         Card {
             IconRow(Icons.Rounded.Storage, Color(0xFF4CC34F), strings.storage, onOpenStorage)
+            Divider(start = 78.dp)
+            IconRow(Icons.Rounded.HelpOutline, Color(0xFF5B8DEF), strings.help, onOpenHelp)
             Divider(start = 78.dp)
             IconRow(Icons.Rounded.Info, Color(0xFF8E8E93), strings.info, onOpenInfo)
         }
@@ -166,6 +174,7 @@ internal fun OneUiSettingsPage(
         SettingsSection.DESIGN -> strings.appearance
         SettingsSection.SETTINGS -> strings.general
         SettingsSection.STORAGE -> strings.manageStorage
+        SettingsSection.HELP -> strings.help
         SettingsSection.INFO -> strings.info
     }
 
@@ -209,6 +218,7 @@ internal fun OneUiSettingsPage(
                     internalFreeBytes, internalTotalBytes, sdCardFreeBytes, sdCardTotalBytes,
                     trashedCount, loadStorageStats, onEmptyTrash, onOpenLibrary, onOpenTrash
                 )
+                SettingsSection.HELP -> HelpContent()
                 SettingsSection.INFO -> InfoContent(appVersionName)
             }
         }
@@ -294,11 +304,6 @@ private fun GeneralContent(
     ChoiceCard(PerformanceProfile.entries, graphicsQuality, { graphicsQualityLabel(it) }) { onSetGraphicsQuality(it) }
     Footer(strings.qualityDescription(graphicsQuality))
 
-    // Video playback is its own section, not a footnote to graphics quality, so it gets a full-size
-    // paragraph instead of the small grey note above.
-    Header(strings.videoPlayback)
-    Paragraph(strings.videoPlaybackDescription)
-
     Header(strings.seekDuration)
     ChoiceCard(listOf(5, 10, 15, 30), videoSeekSeconds, { strings.secondsLabel(it) }) { onSetVideoSeekSeconds(it) }
     Footer(strings.seekDurationDescription)
@@ -311,10 +316,6 @@ private fun GeneralContent(
         label = { if (it) strings.deletePermanently else strings.moveToTrash }
     ) { onSetDeleteDirectly(it) }
     Footer(strings.deleteDirectlyDescription)
-
-    // Gesture guidance lives here instead of taking space in the Text panel.
-    Header(strings.textEditing)
-    Paragraph(strings.textTapHint)
 
     if (canManageAllFiles) {
         Header(strings.permissions)
@@ -356,8 +357,37 @@ private fun PermissionRow(granted: Boolean, onOpen: () -> Unit) {
 }
 
 @Composable
+private fun HelpContent() {
+    Paragraph(strings.helpIntro)
+    HelpTopic(strings.videoPlayback, strings.videoPlaybackDescription)
+    HelpTopic(strings.textEditing, strings.textTapHint)
+    HelpTopic(strings.helpBlurTitle, strings.helpBlurBody)
+    HelpTopic(strings.helpSelectionTitle, strings.helpSelectionBody)
+    HelpTopic(strings.helpCameraRollTitle, strings.helpCameraRollBody)
+    HelpTopic(strings.helpTrashTitle, strings.helpTrashBody)
+    HelpTopic(strings.helpExternalEditTitle, strings.helpExternalEditBody)
+    HelpTopic(strings.helpFullscreenTitle, strings.helpFullscreenBody)
+}
+
+/** One help topic: a bold title and a readable paragraph in its own card. */
+@Composable
+private fun HelpTopic(title: String, body: String) {
+    val palette = LocalAppTheme.current.palette
+    Card {
+        Column(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(title, color = palette.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = palette.textMuted, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+    }
+}
+
+@Composable
 private fun InfoContent(appVersionName: String) {
     val context = LocalContext.current
+    val palette = LocalAppTheme.current.palette
     val appName = APP_FULL_NAME
     val rows = listOf(
         strings.appNameLabel to appName,
@@ -367,15 +397,49 @@ private fun InfoContent(appVersionName: String) {
             strings.paletteLabel(ThemeState.palette, pickedWallpaperAccent(context) != null),
         strings.language to LanguageState.language.displayName
     )
+    // Seven quick taps on the version row reveal a little dedication.
+    var versionTaps by remember { mutableStateOf(0) }
+    var lastVersionTapAt by remember { mutableLongStateOf(0L) }
+    var showEasterEgg by remember { mutableStateOf(false) }
     Card {
         rows.forEachIndexed { index, (title, value) ->
             if (index > 0) Divider(start = 22.dp)
-            val palette = LocalAppTheme.current.palette
-            Column(modifier = Modifier.padding(horizontal = 22.dp, vertical = 15.dp)) {
+            val isVersionRow = title == strings.appVersion
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isVersionRow) {
+                            Modifier.clickable {
+                                val now = System.currentTimeMillis()
+                                if (now - lastVersionTapAt > 1500L) versionTaps = 0
+                                lastVersionTapAt = now
+                                versionTaps++
+                                if (versionTaps >= 7) {
+                                    versionTaps = 0
+                                    showEasterEgg = true
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 22.dp, vertical = 15.dp)
+            ) {
                 Text(title, color = palette.onBackground, fontSize = 19.sp)
                 Text(value, color = palette.accent, fontSize = 15.sp)
             }
         }
+    }
+
+    if (showEasterEgg) {
+        ThemedDialog(
+            onDismissRequest = { showEasterEgg = false },
+            title = strings.easterEggMessage,
+            buttons = listOf(
+                DialogButton(strings.close, DialogButtonStyle.Primary) { showEasterEgg = false }
+            )
+        )
     }
 }
 

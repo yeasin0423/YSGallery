@@ -148,6 +148,7 @@ import com.gallery.app.ui.components.thumbnailRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.gallery.app.ui.design.MediaZoomTransition
+import com.gallery.app.ui.design.StatusBarScrim
 import kotlin.math.abs
 
 /**
@@ -979,6 +980,9 @@ fun AlbumsScreen(
                 }
             }
 
+            // Keep album covers and photos from showing through the status bar while scrolling.
+            StatusBarScrim(Modifier.align(Alignment.TopCenter))
+
             if (currentAlbum != null && isSelectionMode) {
                 SelectionTopBar(
                     // Set lookup: scanning the album for every selected id was quadratic, which froze the
@@ -1044,7 +1048,6 @@ fun AlbumsScreen(
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
-
         }
 
         // One UI: the other albums in a single column at the left edge, revealed by swiping right.

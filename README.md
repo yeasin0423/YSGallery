@@ -54,6 +54,7 @@ Settings, thumbnails and edits stay in local storage.
 | **Albums** | Create, rename, hide and nest albums; move media or whole albums between storage volumes. |
 | **Collage** | Select two to nine photos and combine them into one image with a choice of templates, then save it straight to the gallery. |
 | **Keep or clear** | Favorites and a trash you can empty from Settings. |
+| **Help** | Short in-app answers for video playback, editor text, the blur tools, selecting photos, trash and files opened from other apps. |
 | **Storage overview** | Free and used space for internal storage and the SD card, with per-category breakdowns. |
 | **Open with** | Receives photos and videos from other apps. A camera hand-over opens the whole camera roll and swipes through it, with videos starting as a still and a Play button; any other app stays on the single file. Also appears in the system photo picker and handles the system screenshot **Edit** action: open the shot, save the edited copy and return it to the caller. |
 | **Older devices** | Adjustable graphics-quality tiers for low-memory or older phones. |

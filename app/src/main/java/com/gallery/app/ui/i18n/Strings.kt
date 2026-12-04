@@ -315,6 +315,21 @@ interface AppStrings {
     fun secondsLabel(seconds: Int): String
     val storage: String
     val info: String
+    val help: String
+    val helpIntro: String
+    val helpBlurTitle: String
+    val helpBlurBody: String
+    val helpSelectionTitle: String
+    val helpSelectionBody: String
+    val helpCameraRollTitle: String
+    val helpCameraRollBody: String
+    val helpTrashTitle: String
+    val helpTrashBody: String
+    val helpExternalEditTitle: String
+    val helpExternalEditBody: String
+    val helpFullscreenTitle: String
+    val helpFullscreenBody: String
+    val easterEggMessage: String
     val general: String
     val light: String
     val dark: String
@@ -744,6 +759,21 @@ object EnglishStrings : AppStrings {
     override fun secondsLabel(seconds: Int) = if (seconds == 1) "1 second" else "$seconds seconds"
     override val storage = "Storage"
     override val info = "Info"
+    override val help = "Help"
+    override val helpIntro = "Answers to the things that are easy to miss."
+    override val helpBlurTitle = "Blur tools"
+    override val helpBlurBody = "Blur has two tools. Focus area keeps one circle sharp and blurs the rest; Manual blur lets you paint blur exactly where you want it. Mosaic is in Draw."
+    override val helpSelectionTitle = "Selecting photos"
+    override val helpSelectionBody = "Hold a photo to start selecting, then drag across more photos to add them. Tap Select all in a date header to take that whole day. The compact bar at the top selects or clears everything."
+    override val helpCameraRollTitle = "Photos and albums"
+    override val helpCameraRollBody = "Photos shows your camera roll. Albums shows every folder on the phone; folders you hide stay out of the way until you show them again in the album menu."
+    override val helpTrashTitle = "Trash and deleting"
+    override val helpTrashBody = "Deleted items go to Trash by default. Turn on Delete permanently in General to skip it, and empty Trash from Settings > Storage to free the space."
+    override val helpExternalEditTitle = "Editing from another app"
+    override val helpExternalEditBody = "When another app asks to edit a photo, Gallery opens the editor straight away. Saving gives that app a copy and leaves the original untouched."
+    override val helpFullscreenTitle = "Video player"
+    override val helpFullscreenBody = "Auto rotation follows the phone even when rotation lock is on; Lock keeps the current orientation. Once the controls hide, the video fills the whole screen. Double-tap the left or right side to skip."
+    override val easterEggMessage = "Yeasin 💜 Shatu"
     override val general = "General"
     override val light = "Light"
     override val dark = "Dark"

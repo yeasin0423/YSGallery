@@ -70,6 +70,7 @@ import com.gallery.app.ui.components.SelectionTopBar
 import com.gallery.app.ui.components.OneUiSelectAll
 import com.gallery.app.ui.components.detectDragSelect
 import com.gallery.app.ui.design.MenuEntry
+import com.gallery.app.ui.design.StatusBarScrim
 import com.gallery.app.ui.design.ThemedIconButton
 import com.gallery.app.ui.design.ThemedPopupMenu
 import com.gallery.app.ui.design.ThemedTopBar
@@ -433,6 +434,9 @@ fun GalleryScreen(
                 }
             }
 
+            // The header scrolls away like the album list; keep the grid from showing through the status bar.
+            StatusBarScrim(Modifier.align(Alignment.TopCenter))
+
             val allSelected = items.isNotEmpty() && selectedIds.size == items.size
             val toggleSelectAll = { if (allSelected) onDeselectAll() else onSelectAll() }
 
@@ -454,23 +458,6 @@ fun GalleryScreen(
                         hazeState = gridHaze,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
-
-                    showPinnedBar -> ThemedTopBar(
-                        title = screenTitle,
-                        hazeState = gridHaze,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer { alpha = ((headerCollapseFraction - 0.25f) / 0.75f).coerceIn(0f, 1f) }
-                    ) {
-                        var anchor by remember { mutableStateOf<Rect?>(null) }
-                        ThemedIconButton(
-                            icon = Icons.Rounded.MoreVert,
-                            contentDescription = strings.options,
-                            onClick = { openViewMenu(anchor) },
-                            hazeState = gridHaze,
-                            modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() }
-                        )
-                    }
                 }
             } else if (showPinnedBar && onBackClick == null) {
                 // One UI shows the selection in the big header; this compact bar only takes over once scrolled.

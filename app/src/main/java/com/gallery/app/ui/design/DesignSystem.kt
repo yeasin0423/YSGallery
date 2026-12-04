@@ -8,7 +8,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
@@ -191,6 +194,24 @@ private fun Modifier.frostedGlassRim(shape: Shape, rim: GlassRim, light: Boolean
 fun Modifier.screenBackground(): Modifier {
     val palette = LocalAppTheme.current.palette
     return this.background(palette.background)
+}
+
+/**
+ * Opaque strip behind the status bar. Content is drawn edge-to-edge, so without this a grid or list
+ * scrolling up would show through the clock and battery icons. Fullscreen viewers cover it.
+ */
+@Composable
+fun StatusBarScrim(modifier: Modifier = Modifier) {
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    if (top > 0.dp) {
+        val palette = LocalAppTheme.current.palette
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(top)
+                .background(palette.background)
+        )
+    }
 }
 
 /** Bottom content padding so the last row can scroll clear of the (floating) bottom bar. */

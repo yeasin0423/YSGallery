@@ -44,6 +44,7 @@ import com.gallery.app.ui.components.HsvColorPicker
 import com.gallery.app.ui.design.DialogButton
 import com.gallery.app.ui.design.DialogButtonStyle
 import com.gallery.app.ui.design.HazeSource
+import com.gallery.app.ui.design.StatusBarScrim
 import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.ThemedTopBar
 import com.gallery.app.ui.design.bottomBarContentPadding
@@ -67,7 +68,7 @@ import kotlinx.coroutines.flow.first
 internal const val APP_FULL_NAME = "YS Gallery"
 
 /** Sections of the settings sheet; every menu entry opens the sheet scrolled to its own section. */
-enum class SettingsSection { DESIGN, SETTINGS, STORAGE, INFO }
+enum class SettingsSection { DESIGN, SETTINGS, STORAGE, HELP, INFO }
 
 /**
  * The One UI settings hub, pushed from the ⋮ menu: a compact top bar titled "Settings", then grouped
@@ -112,6 +113,7 @@ fun MenuScreen(
     val openDesign = { openSection(SettingsSection.DESIGN) }
     val openSettings = { openSection(SettingsSection.SETTINGS) }
     val openStorage = { openSection(SettingsSection.STORAGE) }
+    val openHelp = { openSection(SettingsSection.HELP) }
     val openInfo = { openSection(SettingsSection.INFO) }
     // The last page stays shown while it slides back out.
     val lastPage = remember { arrayOf(SettingsSection.DESIGN) }
@@ -156,6 +158,7 @@ fun MenuScreen(
                         onOpenDesign = openDesign,
                         onOpenSettings = openSettings,
                         onOpenStorage = openStorage,
+                        onOpenHelp = openHelp,
                         onOpenInfo = openInfo
                     )
                 }
@@ -201,6 +204,8 @@ fun MenuScreen(
                 hasAllFilesAccess = hasAllFilesAccess,
                 onRequestAllFilesAccess = onRequestAllFilesAccess
             )
+            // Keep the pushed page from showing through the status bar while it scrolls.
+            StatusBarScrim(Modifier.align(Alignment.TopCenter))
         }
     }
 }
