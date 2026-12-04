@@ -50,7 +50,7 @@ Settings, thumbnails and edits stay in local storage.
 | --- | --- |
 | **One UI look** | AMOLED-friendly dark and light palettes, grouped cards, floating frosted bars, compact titles and smooth page transitions. |
 | **Library** | Photos, videos and GIFs from internal storage and the SD card, with adjustable deep zoom that keeps huge photos and long screenshots readable. |
-| **Player** | Fullscreen video playback: landscape clips fill the screen edge to edge, the controls stay legible over any frame, and the player follows the phone's sensor even when system rotation lock is on. |
+| **Player** | Fullscreen video playback: landscape clips fill the screen edge to edge, the controls stay legible over any frame, and the player follows the phone's sensor even when system rotation lock is on. Software FFmpeg decoders cover H.264, HEVC, MPEG-2, VP8 and VP9 when the phone's hardware decoder cannot play a clip. |
 | **Albums** | Create, rename, hide and nest albums; move media or whole albums between storage volumes. |
 | **Collage** | Select two to nine photos and combine them into one image with a choice of templates, then save it straight to the gallery. |
 | **Keep or clear** | Favorites and a trash you can empty from Settings. |

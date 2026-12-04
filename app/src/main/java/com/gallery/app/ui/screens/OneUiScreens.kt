@@ -23,10 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,16 +49,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gallery.app.PerformanceProfile
 import com.gallery.app.data.MediaRepository
+import com.gallery.app.ui.design.HazeSource
+import com.gallery.app.ui.design.StatusBarScrim
 import com.gallery.app.ui.design.ThemedRadioIndicator
-import com.gallery.app.ui.design.DialogButton
-import com.gallery.app.ui.design.DialogButtonStyle
 import com.gallery.app.ui.design.ThemedDialog
+import com.gallery.app.ui.design.ThemedTopBar
 import com.gallery.app.ui.design.bottomBarContentPadding
 import com.gallery.app.ui.design.pressScale
 import com.gallery.app.ui.i18n.LanguageState
@@ -67,6 +71,7 @@ import com.gallery.app.ui.theme.ThemeState
 import com.gallery.app.ui.theme.BrightnessMode
 import com.gallery.app.ui.theme.isLight
 import com.gallery.app.ui.theme.presetsFor
+import dev.chrisbanes.haze.HazeState
 
 /*
  * Samsung One UI 8: the Settings hub and pages built like Samsung Settings - a compact top bar with the
@@ -102,7 +107,7 @@ internal fun OneUiMenuContent(
         Card {
             IconRow(Icons.Rounded.Storage, Color(0xFF4CC34F), strings.storage, onOpenStorage)
             Divider(start = 78.dp)
-            IconRow(Icons.Rounded.HelpOutline, Color(0xFF5B8DEF), strings.help, onOpenHelp)
+            IconRow(Icons.AutoMirrored.Rounded.HelpOutline, Color(0xFF5B8DEF), strings.help, onOpenHelp)
             Divider(start = 78.dp)
             IconRow(Icons.Rounded.Info, Color(0xFF8E8E93), strings.info, onOpenInfo)
         }
@@ -170,6 +175,12 @@ internal fun OneUiSettingsPage(
 ) {
     val palette = LocalAppTheme.current.palette
     val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    // Backdrop for the compact bar that takes over once the page's own title row scrolls away.
+    val pageHaze = remember { HazeState() }
+    val showPinnedBar by remember {
+        derivedStateOf { scroll.value > with(density) { 56.dp.toPx() } }
+    }
     val title = when (section) {
         SettingsSection.DESIGN -> strings.appearance
         SettingsSection.SETTINGS -> strings.general
@@ -178,49 +189,65 @@ internal fun OneUiSettingsPage(
         SettingsSection.INFO -> strings.info
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(bottom = bottomBarContentPadding(24.dp))
-    ) {
-        // A compact top bar on every page: chevron and title side by side, right at the top.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(64.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BackChevron(onBack)
-            Text(title, color = palette.onBackground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Box(modifier = Modifier.fillMaxSize()) {
+        HazeSource(pageHaze, Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(bottom = bottomBarContentPadding(24.dp))
+            ) {
+                // A compact top bar on every page: chevron and title side by side, right at the top.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(64.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BackChevron(onBack)
+                    Text(title, color = palette.onBackground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    when (section) {
+                        SettingsSection.DESIGN -> AppearanceContent()
+                        SettingsSection.SETTINGS -> GeneralContent(
+                            graphicsQuality = graphicsQuality,
+                            onSetGraphicsQuality = onSetGraphicsQuality,
+                            videoSeekSeconds = videoSeekSeconds,
+                            onSetVideoSeekSeconds = onSetVideoSeekSeconds,
+                            deleteDirectly = deleteDirectly,
+                            onSetDeleteDirectly = onSetDeleteDirectly,
+                            canManageAllFiles = canManageAllFiles,
+                            hasAllFilesAccess = hasAllFilesAccess,
+                            onRequestAllFilesAccess = onRequestAllFilesAccess
+                        )
+                        SettingsSection.STORAGE -> StorageContent(
+                            internalFreeBytes, internalTotalBytes, sdCardFreeBytes, sdCardTotalBytes,
+                            trashedCount, loadStorageStats, onEmptyTrash, onOpenLibrary, onOpenTrash
+                        )
+                        SettingsSection.HELP -> HelpContent()
+                        SettingsSection.INFO -> InfoContent(appVersionName)
+                    }
+                }
+            }
         }
 
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            when (section) {
-                SettingsSection.DESIGN -> AppearanceContent()
-                SettingsSection.SETTINGS -> GeneralContent(
-                    graphicsQuality = graphicsQuality,
-                    onSetGraphicsQuality = onSetGraphicsQuality,
-                    videoSeekSeconds = videoSeekSeconds,
-                    onSetVideoSeekSeconds = onSetVideoSeekSeconds,
-                    deleteDirectly = deleteDirectly,
-                    onSetDeleteDirectly = onSetDeleteDirectly,
-                    canManageAllFiles = canManageAllFiles,
-                    hasAllFilesAccess = hasAllFilesAccess,
-                    onRequestAllFilesAccess = onRequestAllFilesAccess
-                )
-                SettingsSection.STORAGE -> StorageContent(
-                    internalFreeBytes, internalTotalBytes, sdCardFreeBytes, sdCardTotalBytes,
-                    trashedCount, loadStorageStats, onEmptyTrash, onOpenLibrary, onOpenTrash
-                )
-                SettingsSection.HELP -> HelpContent()
-                SettingsSection.INFO -> InfoContent(appVersionName)
-            }
+        // Keep the page's content from showing through the status bar while it scrolls.
+        StatusBarScrim(Modifier.align(Alignment.TopCenter))
+
+        if (showPinnedBar) {
+            ThemedTopBar(
+                title = title,
+                onBack = onBack,
+                hazeState = pageHaze,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }
@@ -397,7 +424,7 @@ private fun InfoContent(appVersionName: String) {
             strings.paletteLabel(ThemeState.palette, pickedWallpaperAccent(context) != null),
         strings.language to LanguageState.language.displayName
     )
-    // Seven quick taps on the version row reveal a little dedication.
+    // Five quick taps on the version row reveal a little dedication.
     var versionTaps by remember { mutableStateOf(0) }
     var lastVersionTapAt by remember { mutableLongStateOf(0L) }
     var showEasterEgg by remember { mutableStateOf(false) }
@@ -415,7 +442,7 @@ private fun InfoContent(appVersionName: String) {
                                 if (now - lastVersionTapAt > 1500L) versionTaps = 0
                                 lastVersionTapAt = now
                                 versionTaps++
-                                if (versionTaps >= 7) {
+                                if (versionTaps >= 5) {
                                     versionTaps = 0
                                     showEasterEgg = true
                                 }
@@ -433,12 +460,45 @@ private fun InfoContent(appVersionName: String) {
     }
 
     if (showEasterEgg) {
+        // No button: the dedication is just for looking at. Tapping outside or pressing Back closes it.
         ThemedDialog(
             onDismissRequest = { showEasterEgg = false },
-            title = strings.easterEggMessage,
-            buttons = listOf(
-                DialogButton(strings.close, DialogButtonStyle.Primary) { showEasterEgg = false }
-            )
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(78.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "💜", fontSize = 38.sp)
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = strings.easterEggMessage,
+                        color = palette.onBackground,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Text(
+                        text = strings.easterEggNote,
+                        color = palette.textMuted,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         )
     }
 }

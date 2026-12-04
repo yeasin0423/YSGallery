@@ -16,6 +16,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // NextLib's software video decoders (FFmpeg) are published here, not on Maven Central.
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.anilbeesetti.nextlib") }
+        }
     }
 }
 

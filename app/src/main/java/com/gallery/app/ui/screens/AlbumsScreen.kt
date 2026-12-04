@@ -388,6 +388,8 @@ fun AlbumsScreen(
             else (rootGridState.firstVisibleItemScrollOffset / headerCollapsePx).coerceIn(0f, 1f)
         }
     }
+    // The big album title scrolls away; this compact bar takes over once it is mostly gone.
+    val showRootPinnedBar by remember { androidx.compose.runtime.derivedStateOf { rootHeaderCollapse > 0.25f } }
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -1047,6 +1049,36 @@ fun AlbumsScreen(
                     onConfirm = onConfirmPick,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
+            } else if (showRootPinnedBar && !albumSelectMode) {
+                // Same compact One UI bar the photos use: the albums title and its tools stay reachable
+                // after the large header has scrolled away.
+                ThemedTopBar(
+                    title = strings.tabAlbums,
+                    hazeState = albumsHaze,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer { alpha = ((rootHeaderCollapse - 0.25f) / 0.75f).coerceIn(0f, 1f) }
+                ) {
+                    ThemedIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = strings.searchAlbums,
+                        onClick = { albumSearchOpen = true },
+                        hazeState = albumsHaze
+                    )
+                    ThemedIconButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = strings.newAlbum,
+                        onClick = { showCreateDialog = true },
+                        hazeState = albumsHaze
+                    )
+                    ThemedIconButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = strings.options,
+                        onClick = { showMenu = true },
+                        hazeState = albumsHaze,
+                        modifier = Modifier.onGloballyPositioned { menuAnchor = it.boundsInRoot() }
+                    )
+                }
             }
         }
 

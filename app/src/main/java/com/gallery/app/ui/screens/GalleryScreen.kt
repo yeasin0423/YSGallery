@@ -458,6 +458,23 @@ fun GalleryScreen(
                         hazeState = gridHaze,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
+
+                    showPinnedBar -> ThemedTopBar(
+                        title = screenTitle,
+                        hazeState = gridHaze,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .graphicsLayer { alpha = ((headerCollapseFraction - 0.25f) / 0.75f).coerceIn(0f, 1f) }
+                    ) {
+                        var anchor by remember { mutableStateOf<Rect?>(null) }
+                        ThemedIconButton(
+                            icon = Icons.Rounded.MoreVert,
+                            contentDescription = strings.options,
+                            onClick = { openViewMenu(anchor) },
+                            hazeState = gridHaze,
+                            modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() }
+                        )
+                    }
                 }
             } else if (showPinnedBar && onBackClick == null) {
                 // One UI shows the selection in the big header; this compact bar only takes over once scrolled.

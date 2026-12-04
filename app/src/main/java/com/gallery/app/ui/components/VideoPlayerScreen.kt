@@ -104,6 +104,7 @@ import com.gallery.app.model.MediaItem
 import com.gallery.app.ui.design.MenuEntry
 import com.gallery.app.ui.design.ThemedButton
 import com.gallery.app.ui.design.ThemedPopupMenu
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -254,8 +255,12 @@ fun VideoPlayerScreen(
     }
 
     val exoPlayer = remember(item.uri) {
-        val renderersFactory = DefaultRenderersFactory(context)
-            // Without this, Media3 can pick a software H.264 decoder that crashes on some devices.
+        // NextRenderersFactory keeps Media3's platform decoders and adds FFmpeg software renderers as a
+        // fallback for formats the phone's hardware decoder lacks (H.264, HEVC, MPEG-2, VP8, VP9).
+        // ON appends them after the platform renderers, so hardware is still preferred; without this
+        // the factory leaves them out entirely.
+        val renderersFactory = NextRenderersFactory(context)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setMediaCodecSelector(preferHardwareVideoCodecSelector)
             .setEnableDecoderFallback(true)
         ExoPlayer.Builder(context, renderersFactory).build().apply {

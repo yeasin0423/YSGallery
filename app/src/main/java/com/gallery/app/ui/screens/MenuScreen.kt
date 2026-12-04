@@ -44,7 +44,6 @@ import com.gallery.app.ui.components.HsvColorPicker
 import com.gallery.app.ui.design.DialogButton
 import com.gallery.app.ui.design.DialogButtonStyle
 import com.gallery.app.ui.design.HazeSource
-import com.gallery.app.ui.design.StatusBarScrim
 import com.gallery.app.ui.design.ThemedDialog
 import com.gallery.app.ui.design.ThemedTopBar
 import com.gallery.app.ui.design.bottomBarContentPadding
@@ -204,8 +203,6 @@ fun MenuScreen(
                 hasAllFilesAccess = hasAllFilesAccess,
                 onRequestAllFilesAccess = onRequestAllFilesAccess
             )
-            // Keep the pushed page from showing through the status bar while it scrolls.
-            StatusBarScrim(Modifier.align(Alignment.TopCenter))
         }
     }
 }
