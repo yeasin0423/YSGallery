@@ -470,15 +470,7 @@ private fun InfoContent(appVersionName: String) {
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(78.dp)
-                            .clip(CircleShape)
-                            .background(palette.accent.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "💜", fontSize = 38.sp)
-                    }
+                    Text(text = "💜", fontSize = 40.sp)
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = strings.easterEggMessage,

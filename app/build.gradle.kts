@@ -22,8 +22,8 @@ android {
         applicationId = "com.gallery.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 162
-        versionName = "16.2"
+        versionCode = 163
+        versionName = "16.3"
         // True while this version is still in testing; set to false for the published release. The
         // About page shows it (and whether this is a debug build) next to the version.
         buildConfigField("boolean", "PRERELEASE", "false")
@@ -122,9 +122,9 @@ dependencies {
     // Media3 ExoPlayer for native video playback
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     // FFmpeg software decoders (H.264, HEVC, MPEG-2, VP8, VP9) for clips the phone's hardware
-    // decoder cannot handle, such as some screen recordings. Paired with Media3 1.3.1 APIs, which
-    // remain binary-compatible with the 1.4.1 player above.
-    implementation("com.github.anilbeesetti.nextlib:nextlib-media3ext:0.7.1")
+    // decoder cannot handle, such as some screen recordings. 0.8.2 is the release built against
+    // Media3 1.4.x, so it stays binary-compatible with the 1.4.1 player above.
+    implementation("com.github.anilbeesetti.nextlib:nextlib-media3ext:0.8.2")
 
     // ExifInterface for reading image camera metadata
     implementation("androidx.exifinterface:exifinterface:1.3.7")

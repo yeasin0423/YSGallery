@@ -774,7 +774,7 @@ object EnglishStrings : AppStrings {
     override val helpExternalEditBody = "When another app asks to edit a photo, Gallery opens the editor straight away. Saving gives that app a copy and leaves the original untouched."
     override val helpFullscreenTitle = "Video player"
     override val helpFullscreenBody = "Auto rotation follows the phone even when rotation lock is on; Lock keeps the current orientation. Once the controls hide, the video fills the whole screen. Double-tap the left or right side to skip."
-    override val easterEggMessage = "Yeasin 💜 Shatu"
+    override val easterEggMessage = "Yeasin & Shatu"
     override val easterEggNote = "Some things are worth keeping close."
     override val general = "General"
     override val light = "Light"
