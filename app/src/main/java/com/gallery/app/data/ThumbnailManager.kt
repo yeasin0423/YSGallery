@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 /**
  * Permanent internal thumbnail cache service.
@@ -56,6 +57,24 @@ class ThumbnailManager private constructor(private val context: Context) {
             PerformanceProfile.ULTRA -> 320
         }
 
+    /**
+     * Video frames get a larger cache entry than photos. A grid tile is roughly 250-540 px wide
+     * depending on the column count, and a video frame decoded at [thumbnailPx] (160 px at MEDIUM)
+     * then upscaled to fill it looked visibly soft next to the full-screen player. Decoding the
+     * first frame at a size that already covers the tile keeps the grid crisp without touching the
+     * photo cache budget.
+     */
+    val videoThumbnailPx: Int
+        get() = when (quality) {
+            PerformanceProfile.LOW -> 240
+            PerformanceProfile.MEDIUM -> 320
+            PerformanceProfile.HIGH -> 480
+            PerformanceProfile.ULTRA -> 640
+        }
+
+    /** Thumbnail target resolution for an item, which is larger for videos. */
+    fun thumbnailPxFor(isVideo: Boolean): Int = if (isVideo) videoThumbnailPx else thumbnailPx
+
     private val jpegQuality: Int
         get() = when (quality) {
             PerformanceProfile.LOW -> 60
@@ -86,20 +105,24 @@ class ThumbnailManager private constructor(private val context: Context) {
      * Resolves the internal cache file location for a given [MediaItem].
      */
     fun getThumbnailFile(item: MediaItem): File {
-        return getThumbnailFile(item.id, item.dateModified)
+        return getThumbnailFile(item.id, item.dateModified, thumbnailPxFor(item.isVideo))
     }
 
     /**
      * Resolves the internal cache file location for a given [id] and [dateModified].
-     * The current [thumbnailPx] tier is baked into the filename so raising the graphics
-     * quality (and therefore the target resolution) naturally misses the old, lower-res
-     * cache entry instead of silently reusing it - [cleanupOutdatedThumbnails] then sweeps
-     * the stale file away once the new one is written.
+     * The current pixel size is baked into the filename so raising the graphics quality
+     * (and therefore the target resolution) naturally misses the old, lower-res cache
+     * entry instead of silently reusing it - [cleanupOutdatedThumbnails] then sweeps the
+     * stale file away once the new one is written.
      */
     fun getThumbnailFile(id: Long, dateModified: Long): File {
-        val jpg = cacheDir.resolve("${id}_${dateModified}_${thumbnailPx}.jpg")
+        return getThumbnailFile(id, dateModified, thumbnailPx)
+    }
+
+    fun getThumbnailFile(id: Long, dateModified: Long, px: Int): File {
+        val jpg = cacheDir.resolve("${id}_${dateModified}_${px}.jpg")
         if (jpg.exists()) return jpg
-        val webp = cacheDir.resolve("${id}_${dateModified}_${thumbnailPx}.webp")
+        val webp = cacheDir.resolve("${id}_${dateModified}_${px}.webp")
         if (webp.exists()) return webp
         return jpg
     }
@@ -108,28 +131,32 @@ class ThumbnailManager private constructor(private val context: Context) {
      * Returns true if a non-empty cache file already exists on internal storage.
      */
     fun isCached(item: MediaItem): Boolean {
-        return isCached(item.id, item.dateModified)
+        return isCached(item.id, item.dateModified, thumbnailPxFor(item.isVideo))
     }
 
     /**
      * Returns true if a non-empty cache file already exists on internal storage for [id] and [dateModified].
      */
     fun isCached(id: Long, dateModified: Long): Boolean {
-        val file = getThumbnailFile(id, dateModified)
+        return isCached(id, dateModified, thumbnailPx)
+    }
+
+    fun isCached(id: Long, dateModified: Long, px: Int): Boolean {
+        val file = getThumbnailFile(id, dateModified, px)
         return file.exists() && file.length() > 0L
     }
 
     /**
-     * Retrieves existing cached thumbnail File, or decodes via ContentResolver.loadThumbnail(),
-     * compresses to 160x160 JPEG with 75% quality, saves to internal storage, and returns the File.
+     * Retrieves an existing cached thumbnail File, or decodes a new one and saves it to internal
+     * storage.
      */
     suspend fun getOrCreateThumbnailFile(item: MediaItem): File? = withContext(Dispatchers.IO) {
         getOrCreateThumbnailFile(item.uri, item.isVideo, item.id, item.dateModified)
     }
 
     /**
-     * Retrieves existing cached thumbnail File, or decodes via ContentResolver.loadThumbnail(),
-     * compresses to 160x160 JPEG with 75% quality, saves to internal storage, and returns the File.
+     * Retrieves an existing cached thumbnail File, or decodes a new one and saves it to internal
+     * storage.
      */
     suspend fun getOrCreateThumbnailFile(
         uri: Uri,
@@ -137,13 +164,14 @@ class ThumbnailManager private constructor(private val context: Context) {
         id: Long,
         dateModified: Long
     ): File? = withContext(Dispatchers.IO) {
-        val targetFile = getThumbnailFile(id, dateModified)
+        val px = thumbnailPxFor(isVideo)
+        val targetFile = getThumbnailFile(id, dateModified, px)
         if (targetFile.exists() && targetFile.length() > 0L) {
             return@withContext targetFile
         }
         if (hasThumbnailFailed(id, dateModified)) return@withContext null
 
-        val bitmap = loadThumbnailBitmap(uri, isVideo, thumbnailPx, thumbnailPx)
+        val bitmap = loadThumbnailBitmap(uri, isVideo, px, px)
         if (bitmap == null) {
             markThumbnailFailed(id, dateModified)
             return@withContext null
@@ -157,8 +185,13 @@ class ThumbnailManager private constructor(private val context: Context) {
     }
 
     /**
-     * Decodes a downsampled thumbnail bitmap using ContentResolver.loadThumbnail (API 29+)
-     * with fallbacks for older devices or decoding failures.
+     * Decodes a downsampled thumbnail bitmap.
+     *
+     * Videos are decoded from their own first frame instead of [android.content.ContentResolver.loadThumbnail],
+     * because MediaStore may return a different representative frame: the grid then showed one moment
+     * of the clip while the full-screen viewer showed another. The viewer uses Coil's video decoder,
+     * which also takes the first frame, so both now agree. If that decode fails we still fall back to
+     * the system thumbnail.
      */
     fun loadThumbnailBitmap(
         uri: Uri,
@@ -166,6 +199,10 @@ class ThumbnailManager private constructor(private val context: Context) {
         targetWidth: Int = thumbnailPx,
         targetHeight: Int = thumbnailPx
     ): Bitmap? {
+        if (isVideo) {
+            loadVideoFrame(uri, targetWidth, targetHeight)?.let { return it }
+        }
+
         try {
             return context.contentResolver.loadThumbnail(uri, Size(targetWidth, targetHeight), null)
         } catch (_: Throwable) {
@@ -173,7 +210,9 @@ class ThumbnailManager private constructor(private val context: Context) {
         }
 
         return if (isVideo) {
-            loadVideoThumbnailFallback(uri)
+            // The frame decode above is the preferred path for videos; the system thumbnail is
+            // only a last resort, and if it also failed there is nothing left to try.
+            null
         } else {
             loadImageThumbnailFallback(uri, targetWidth, targetHeight)
         }
@@ -204,17 +243,53 @@ class ThumbnailManager private constructor(private val context: Context) {
         }
     }
 
-    private fun loadVideoThumbnailFallback(uri: Uri): Bitmap? {
+    /**
+     * Decodes the video's first frame directly at (at most) [reqWidth] x [reqHeight], preserving
+     * the frame's aspect ratio. The viewer's Coil video decoder also takes the first frame, so the
+     * grid tile and the full-screen page now show the same moment of the clip.
+     */
+    private fun loadVideoFrame(uri: Uri, reqWidth: Int, reqHeight: Int): Bitmap? {
         return try {
             val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(context, uri)
-            val frame = retriever.frameAtTime
-            retriever.release()
-            if (frame != null && frame.config != Bitmap.Config.RGB_565) {
-                val converted = frame.copy(Bitmap.Config.RGB_565, false)
-                converted ?: frame
-            } else {
-                frame
+            val frame = try {
+                retriever.setDataSource(context, uri)
+                val rotation = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+                )?.toIntOrNull() ?: 0
+                val rawWidth = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH
+                )?.toIntOrNull() ?: 0
+                val rawHeight = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT
+                )?.toIntOrNull() ?: 0
+                val srcWidth = if (rotation == 90 || rotation == 270) rawHeight else rawWidth
+                val srcHeight = if (rotation == 90 || rotation == 270) rawWidth else rawHeight
+
+                val scaled = if (srcWidth > 0 && srcHeight > 0 && reqWidth > 0 && reqHeight > 0) {
+                    val scale = minOf(
+                        reqWidth.toFloat() / srcWidth,
+                        reqHeight.toFloat() / srcHeight
+                    ).coerceAtMost(1f)
+                    val dstWidth = (srcWidth * scale).roundToInt().coerceAtLeast(1)
+                    val dstHeight = (srcHeight * scale).roundToInt().coerceAtLeast(1)
+                    retriever.getScaledFrameAtTime(
+                        0L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        dstWidth,
+                        dstHeight
+                    )
+                } else {
+                    null
+                }
+                // getScaledFrameAtTime can reject some codecs even when a plain frame decode works.
+                scaled ?: retriever.frameAtTime
+            } finally {
+                retriever.release()
+            }
+            when {
+                frame == null -> null
+                frame.config == Bitmap.Config.RGB_565 -> frame
+                else -> frame.copy(Bitmap.Config.RGB_565, false) ?: frame
             }
         } catch (_: Throwable) {
             null
@@ -317,7 +392,6 @@ class ThumbnailManager private constructor(private val context: Context) {
         preindexJob = preindexScope.launch {
             // One directory listing instead of two stat calls per item: with thousands of items that are
             // almost all cached already, the old walk spent tens of seconds just delaying between hits.
-            val px = thumbnailPx
             val cachedNames = cacheDir.list()?.toHashSet() ?: hashSetOf()
             for (item in items) {
                 if (!isActive) return@launch
@@ -325,6 +399,7 @@ class ThumbnailManager private constructor(private val context: Context) {
                     if (!isActive) return@launch
                     delay(200)
                 }
+                val px = thumbnailPxFor(item.isVideo)
                 val base = "${item.id}_${item.dateModified}_$px"
                 if ("$base.jpg" in cachedNames || "$base.webp" in cachedNames) continue
                 getOrCreateThumbnailFile(item)

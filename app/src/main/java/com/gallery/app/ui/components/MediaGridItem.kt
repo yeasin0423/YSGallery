@@ -64,7 +64,7 @@ private val LightPlaceholder = ColorPainter(Color(0xFFE4E4E4))
  * ahead of time (e.g. before an album page animates in) under exactly the key the tiles look up.
  */
 fun thumbnailRequest(context: android.content.Context, item: MediaItem): ImageRequest {
-    val px = ThumbnailManager.getInstance(context).thumbnailPx
+    val px = ThumbnailManager.getInstance(context).thumbnailPxFor(item.isVideo)
     return ImageRequest.Builder(context)
         .data(item.thumbnail)
         .size(coil3.size.Size(px, px))

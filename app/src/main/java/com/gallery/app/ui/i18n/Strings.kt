@@ -775,7 +775,7 @@ object EnglishStrings : AppStrings {
     override val helpFullscreenTitle = "Video player"
     override val helpFullscreenBody = "Auto rotation follows the phone even when rotation lock is on; Lock keeps the current orientation. Once the controls hide, the video fills the whole screen. Double-tap the left or right side to skip."
     override val easterEggMessage = "Yeasin & Shatu"
-    override val easterEggNote = "Some things are worth keeping close."
+    override val easterEggNote = "Some people are worth keeping close."
     override val general = "General"
     override val light = "Light"
     override val dark = "Dark"

@@ -97,6 +97,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -1236,12 +1237,16 @@ fun MediaEditorScreen(
                 )
             }
 
-            // Preview with the crop frame drawn on top.
+            // Preview with the crop frame drawn on top. Clipped to this area: the zoomed image
+            // used to draw past its bounds, which put it above the top bar but below the bottom
+            // panels (the siblings are painted in order). Clipping keeps it consistently behind
+            // both bars instead of mixing the two.
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .clipToBounds(),
                 contentAlignment = Alignment.Center
             ) {
                 val image = preview

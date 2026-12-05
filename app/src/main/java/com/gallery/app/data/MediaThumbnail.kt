@@ -45,9 +45,9 @@ class MediaThumbnailKeyer : Keyer<MediaThumbnail> {
 
 /**
  * High-performance thumbnail fetcher utilizing [ThumbnailManager] internal permanent cache.
- * 1. Checks if internal cached WebP file exists (loads directly from fast UFS internal storage).
- * 2. If not, decodes via ContentResolver.loadThumbnail(250x250) on Dispatchers.IO,
- *    compresses to WebP 75%, saves permanently in internal cache, and returns image.
+ * 1. Checks if an internal cached JPEG/WebP file exists (loads directly from fast UFS internal storage).
+ * 2. If not, decodes a thumbnail on Dispatchers.IO (the system thumbnail for photos, the first frame
+ *    for videos), saves it permanently in the internal cache, and returns the image.
  */
 class MediaThumbnailFetcher(
     private val context: Context,
@@ -66,6 +66,7 @@ class MediaThumbnailFetcher(
         // devices) get HARDWARE bitmaps here; LOW/MEDIUM decode straight to cheap RGB_565.
         val quality = com.gallery.app.GalleryApplication.performanceProfile
         val useHardwareBitmap = quality == PerformanceProfile.HIGH || quality == PerformanceProfile.ULTRA
+        val px = thumbnailManager.thumbnailPxFor(data.isVideo)
         val decodeOptions = BitmapFactory.Options().apply {
             inPreferredConfig = if (useHardwareBitmap) {
                 android.graphics.Bitmap.Config.HARDWARE
@@ -76,7 +77,7 @@ class MediaThumbnailFetcher(
 
         // 1. Fast path: Check existing cache file on internal UFS storage
         if (data.id != 0L) {
-            val cachedFile = thumbnailManager.getThumbnailFile(data.id, data.dateModified)
+            val cachedFile = thumbnailManager.getThumbnailFile(data.id, data.dateModified, px)
             if (cachedFile.exists() && cachedFile.length() > 0L) {
                 val bitmap = BitmapFactory.decodeFile(cachedFile.absolutePath, decodeOptions)
                 if (bitmap != null) {
@@ -89,11 +90,11 @@ class MediaThumbnailFetcher(
             }
         }
 
-        // 2. Direct native decoding via ContentResolver.loadThumbnail (Zero WebP compression lag)
+        // 2. Direct native decoding (ContentResolver.loadThumbnail for photos, first video frame
+        // for clips) with zero WebP compression lag.
         if (data.id != 0L && thumbnailManager.hasThumbnailFailed(data.id, data.dateModified)) {
             throw IllegalStateException("Thumbnail previously failed for ${data.uri}")
         }
-        val px = thumbnailManager.thumbnailPx
         val bitmap = thumbnailManager.loadThumbnailBitmap(data.uri, data.isVideo, px, px)
         if (bitmap == null) {
             if (data.id != 0L) thumbnailManager.markThumbnailFailed(data.id, data.dateModified)
@@ -102,7 +103,7 @@ class MediaThumbnailFetcher(
 
         // Asynchronously cache on internal fast storage so all future scrolls read directly from disk
         if (data.id != 0L) {
-            val targetFile = thumbnailManager.getThumbnailFile(data.id, data.dateModified)
+            val targetFile = thumbnailManager.getThumbnailFile(data.id, data.dateModified, px)
             thumbnailManager.saveBitmapAsync(bitmap, targetFile, data.id)
         }
 
